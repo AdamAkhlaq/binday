@@ -5,6 +5,7 @@ from conftest import BLUE, GREEN, GREY, RED
 
 from binday.council import Collection
 from binday.schedule import (
+    LID_COLOURS,
     CollectionDay,
     display_data,
     lid_colour,
@@ -54,8 +55,16 @@ def test_display_data(config):
     assert display_data(None, config.bin_names) == {"collection": {}}
 
 
-def test_unknown_colour_falls_back_to_grey():
-    assert lid_colour("Mystery box") == lid_colour(GREY)
+@pytest.mark.parametrize(
+    ("name", "council_name", "colour"),
+    [
+        ("Black Bin", GREY, "black"),
+        ("Garden waste", GREEN, "green"),
+        ("Mystery box", "Mystery box", "grey"),
+    ],
+)
+def test_lid_colour(name, council_name, colour):
+    assert lid_colour(name, council_name) == LID_COLOURS[colour]
 
 
 @pytest.mark.parametrize(

@@ -47,8 +47,10 @@ def next_collection(
     return CollectionDay(day, tuple(names))
 
 
-def lid_colour(council_name: str) -> str:
-    words = re.findall(r"[a-z]+", council_name.lower())
+def lid_colour(name: str, council_name: str) -> str:
+    # Your own name for a bin wins, so a "Black Bin" is drawn black even if the
+    # council calls its lid grey.
+    words = re.findall(r"[a-z]+", f"{name} {council_name}".lower())
     return next(
         (LID_COLOURS[word] for word in words if word in LID_COLOURS), DEFAULT_LID
     )
@@ -65,8 +67,9 @@ def display_data(day: CollectionDay | None, names: Mapping[str, str]) -> dict:
             "weekday": f"{day.date:%A}",
             "date": f"{day.date.day} {day.date:%B}",
             "bins": [
-                {"name": names.get(name, name), "lid": lid_colour(name)}
-                for name in day.council_names
+                {"name": name, "lid": lid_colour(name, council_name)}
+                for council_name in day.council_names
+                for name in [names.get(council_name, council_name)]
             ],
         }
     }
