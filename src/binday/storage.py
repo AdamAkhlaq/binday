@@ -1,16 +1,16 @@
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from functools import cache
 
 import boto3
 
 from .config import CONFIG_PARAMETER, Config
 from .council import Collection
+from .schedule import TIMEZONE
 
 STATE_PARAMETER = "/binday/state"
-FRESH_FOR = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -19,8 +19,22 @@ class State:
     fetched_at: datetime | None = None
     collections: tuple[Collection, ...] = ()
 
-    def is_fresh(self, now: datetime) -> bool:
-        return self.fetched_at is not None and now - self.fetched_at < FRESH_FOR
+    @property
+    def fetched_on(self) -> date | None:
+        return self.fetched_at and self.fetched_at.astimezone(TIMEZONE).date()
+
+    def is_fresh(self, on: date) -> bool:
+        return self.fetched_on == on
+
+    def is_complete(self, on: date) -> bool:
+        """Whether every bin's next date is still known.
+
+        The council gives only each bin's next date, so once one has passed, that
+        bin would be missing from the following collection.
+        """
+        return self.fetched_on is not None and not any(
+            self.fetched_on <= item.date < on for item in self.collections
+        )
 
     def with_collections(self, collections: Iterable[Collection]) -> State:
         return State(self.user_id, datetime.now(UTC), tuple(collections))

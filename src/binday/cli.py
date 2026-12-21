@@ -9,7 +9,7 @@ from dotenv import dotenv_values, find_dotenv
 
 from .config import CONFIG_PARAMETER, OPTIONAL, REQUIRED, Config, ConfigError
 from .council import CouncilError, fetch_collections
-from .schedule import today, upcoming
+from .schedule import next_collection, today
 
 REGION = "eu-west-1"
 
@@ -34,13 +34,12 @@ def main() -> None:
 
 def show(env: dict[str, str | None]) -> None:
     config = Config.from_mapping(env)
-    days = upcoming(fetch_collections(config), today())
-    if not days:
+    day = next_collection(fetch_collections(config), today())
+    if day is None:
         sys.exit("The council has no upcoming collections for this address")
-    for day in days:
-        print(f"{day.date:%A, %d %B %Y}")
-        for name in day.council_names:
-            print(f" - {config.bin_names.get(name, name)}")
+    print(f"Next collection: {day.date:%A, %d %B %Y}")
+    for name in day.council_names:
+        print(f" - {config.bin_names.get(name, name)}")
 
 
 def package(env: dict[str, str | None]) -> None:

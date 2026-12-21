@@ -2,14 +2,12 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from itertools import groupby
 from zoneinfo import ZoneInfo
 
 from .council import Collection
 
 TIMEZONE = ZoneInfo("Europe/London")
 EPOCH = date(1970, 1, 1)
-MAX_DAYS = 3
 ORDINAL_SUFFIXES = {1: "st", 2: "nd", 3: "rd"}
 LID_COLOURS = {
     "green": "#2E9E4F",
@@ -38,12 +36,15 @@ def today() -> date:
     return datetime.now(TIMEZONE).date()
 
 
-def upcoming(collections: Iterable[Collection], on: date) -> list[CollectionDay]:
-    due = sorted({item for item in collections if item.date >= on})
-    return [
-        CollectionDay(day, tuple(item.council_name for item in items))
-        for day, items in groupby(due, key=lambda item: item.date)
-    ][:MAX_DAYS]
+def next_collection(
+    collections: Iterable[Collection], on: date
+) -> CollectionDay | None:
+    due = [item for item in collections if item.date >= on]
+    if not due:
+        return None
+    day = min(item.date for item in due)
+    names = sorted({item.council_name for item in due if item.date == day})
+    return CollectionDay(day, tuple(names))
 
 
 def lid_colour(council_name: str) -> str:
@@ -53,56 +54,47 @@ def lid_colour(council_name: str) -> str:
     )
 
 
-def display_data(days: Iterable[CollectionDay], names: Mapping[str, str]) -> dict:
+def display_data(day: CollectionDay | None, names: Mapping[str, str]) -> dict:
+    if day is None:
+        return {"collection": {}}
     return {
-        "collections": [
-            {
-                # Days since 1970 lets the device work out "today" and "tomorrow"
-                # itself, so they stay right even if an update is missed.
-                "day": (day.date - EPOCH).days,
-                "weekday": f"{day.date:%A}",
-                "date": f"{day.date.day} {day.date:%B}",
-                "bins": [
-                    {"name": names.get(name, name), "lid": lid_colour(name)}
-                    for name in day.council_names
-                ],
-            }
-            for day in days
-        ]
+        "collection": {
+            # Days since 1970 lets the device work out "today" and "tomorrow"
+            # itself, so they stay right even if an update is missed.
+            "day": (day.date - EPOCH).days,
+            "weekday": f"{day.date:%A}",
+            "date": f"{day.date.day} {day.date:%B}",
+            "bins": [
+                {"name": names.get(name, name), "lid": lid_colour(name)}
+                for name in day.council_names
+            ],
+        }
     }
 
 
-def speech(days: list[CollectionDay], names: Mapping[str, str], on: date) -> str:
-    if not days:
+def speech(day: CollectionDay | None, names: Mapping[str, str], on: date) -> str:
+    if day is None:
         return "The council hasn't published your next bin collection yet."
-    first, *later = days
-    text = _sentence(first, names, on)
-    if first.date == on + timedelta(days=1):
-        return f"{text} Put {'it' if len(first.council_names) == 1 else 'them'} out tonight."
-    if first.date == on and later:
-        return f"{text} After that, {_lower_first(_sentence(later[0], names, on))}"
-    return text
-
-
-def _sentence(day: CollectionDay, names: Mapping[str, str], on: date) -> str:
-    bins = _join([names.get(name, name).lower() for name in day.council_names])
-    verb = "is" if len(day.council_names) == 1 else "are"
-    full_date = f"{day.date:%A} the {_ordinal(day.date.day)} of {day.date:%B}"
+    one = len(day.council_names) == 1
+    text = f"Your {_bin_names(day, names)} {'is' if one else 'are'} being collected"
     if day.date == on:
-        when = "today"
-    elif day.date == on + timedelta(days=1):
-        when = f"tomorrow, {full_date}"
-    else:
-        when = f"on {full_date}"
-    return f"Your {bins} {verb} being collected {when}."
+        return f"{text} today."
+    if day.date == on + timedelta(days=1):
+        put_out = f"Put {'it' if one else 'them'} out tonight."
+        return f"{text} tomorrow, {_full_date(day)}. {put_out}"
+    return f"{text} on {_full_date(day)}."
+
+
+def _bin_names(day: CollectionDay, names: Mapping[str, str]) -> str:
+    return _join([names.get(name, name).lower() for name in day.council_names])
+
+
+def _full_date(day: CollectionDay) -> str:
+    return f"{day.date:%A} the {_ordinal(day.date.day)} of {day.date:%B}"
 
 
 def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
-
-
-def _lower_first(text: str) -> str:
-    return text[0].lower() + text[1:]
 
 
 def _ordinal(number: int) -> str:

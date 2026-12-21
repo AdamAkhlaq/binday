@@ -1,12 +1,11 @@
 import json
 import logging
 import os
-from datetime import UTC, datetime
 from pathlib import Path
 
 from . import council, storage, widget
 from .config import Config
-from .schedule import display_data, speech, today, upcoming
+from .schedule import display_data, next_collection, speech, today
 
 HELP = "Ask me when the next bin day is, and I'll tell you which bins to put out."
 UNAVAILABLE = "Sorry, I couldn't reach the council's website. Please try again later."
@@ -38,8 +37,8 @@ def refresh() -> None:
 
 
 def push(config: Config, state: storage.State) -> None:
-    days = upcoming(state.collections, today())
-    if not widget.push(config, state.user_id, display_data(days, config.bin_names)):
+    day = next_collection(state.collections, today())
+    if not widget.push(config, state.user_id, display_data(day, config.bin_names)):
         log.warning("None of the user's devices have the widget installed")
 
 
@@ -80,8 +79,8 @@ def show_schedule(system: dict) -> dict:
 
     config, state = loaded
     on = today()
-    days = upcoming(state.collections, on)
-    text = speech(days, config.bin_names, on)
+    day = next_collection(state.collections, on)
+    text = speech(day, config.bin_names, on)
     if APL not in system["device"].get("supportedInterfaces", {}):
         return respond(text, end=True)
     return respond(
@@ -91,7 +90,7 @@ def show_schedule(system: dict) -> dict:
                 "type": f"{APL}.RenderDocument",
                 "token": "schedule",
                 "document": FULLSCREEN,
-                "datasources": {"schedule": display_data(days, config.bin_names)},
+                "datasources": {"schedule": display_data(day, config.bin_names)},
             }
         ],
     )
@@ -101,14 +100,15 @@ def load_schedule(system: dict) -> tuple[Config, storage.State] | None:
     config = storage.load_config()
     saved = storage.load_state()
     state = storage.State(system["user"]["userId"], saved.fetched_at, saved.collections)
-    if not state.is_fresh(datetime.now(UTC)):
+    on = today()
+    if not state.is_fresh(on):
         try:
             state = state.with_collections(
                 council.fetch_collections(config, LIVE_LOOKUP_TIMEOUT)
             )
         except council.CouncilError:
             log.exception("Live council lookup failed")
-            if not state.collections:
+            if not state.is_complete(on):
                 return None
     if state != saved:
         storage.save_state(state)

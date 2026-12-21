@@ -92,19 +92,14 @@
             "value": "${Math.floor(localTime / 86400000)}"
           },
           {
-            "name": "days",
+            "name": "next",
             "type": "any",
-            "value": "${StoredSchedule.collections}"
-          },
-          {
-            "name": "index",
-            "type": "number",
-            "value": "${days[0].day >= today ? 0 : (days[1].day >= today ? 1 : (days[2].day >= today ? 2 : -1))}"
+            "value": "${StoredSchedule.collection}"
           },
           {
             "name": "current",
             "type": "any",
-            "value": "${index >= 0 ? days[index] : null}"
+            "value": "${next.day >= today ? next : null}"
           },
           {
             "name": "wait",
@@ -164,7 +159,7 @@
                   },
                   {
                     "type": "Text",
-                    "text": "${current ? (act ? current.weekday + ' ' + current.date : current.date) : (days ? 'Waiting for new dates from the council' : 'Say “Alexa, open bin day” to load your dates')}",
+                    "text": "${current ? (act ? current.weekday + ' ' + current.date : current.date) : (next ? 'Waiting for new dates from the council' : 'Say “Alexa, open bin day” to load your dates')}",
                     "color": "@inkSoft",
                     "fontSize": "${26 * s}",
                     "fontWeight": "500",

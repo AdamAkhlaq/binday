@@ -12,9 +12,9 @@ It runs as a private Alexa skill on your own Amazon account, so nothing needs pu
 
 1. An AWS Lambda function looks up your address on the council's website three times a day.
 2. It saves the dates and sends them to the widget through Alexa's Data Store API.
-3. The widget works out "today" and "tomorrow" itself, so it stays right even if an update is missed.
+3. The widget works out "today" and "tomorrow" itself, so it stays right even if an update is missed. Bin day stays on screen until midnight.
 
-The council lookup is undocumented and could change without notice. If it does, the widget shows the dates it already has, then "Waiting for new dates from the council".
+The council lookup is undocumented and could change without notice. If it does, the widget keeps showing the next collection until that day has passed, then "Waiting for new dates from the council".
 
 ## Setup
 

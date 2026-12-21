@@ -1,47 +1,57 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from conftest import BLUE, GREEN, GREY, RED
 
 from binday.council import Collection
-from binday.schedule import display_data, lid_colour, speech, upcoming
+from binday.schedule import (
+    CollectionDay,
+    display_data,
+    lid_colour,
+    next_collection,
+    speech,
+)
 
 MONDAY = date(2026, 12, 28)
 NEXT_MONDAY = date(2027, 1, 4)
 
 
-def test_groups_bins_under_their_own_date():
-    days = upcoming(
-        [
-            Collection(date(2026, 12, 21), GREY),
-            Collection(NEXT_MONDAY, BLUE),
-            Collection(MONDAY, GREEN),
-            Collection(MONDAY, RED),
-        ],
-        date(2026, 12, 24),
-    )
-    assert [(day.date, day.council_names) for day in days] == [
-        (MONDAY, (GREEN, RED)),
-        (NEXT_MONDAY, (BLUE,)),
+def test_shows_only_the_next_collection():
+    collections = [
+        Collection(date(2026, 12, 21), GREY),
+        Collection(NEXT_MONDAY, BLUE),
+        Collection(MONDAY, RED),
+        Collection(MONDAY, GREEN),
     ]
+    day = next_collection(collections, date(2026, 12, 24))
+    assert day == CollectionDay(MONDAY, (GREEN, RED))
 
 
-def test_keeps_todays_collection():
-    assert upcoming([Collection(MONDAY, GREEN)], MONDAY)[0].date == MONDAY
+def test_bin_day_stays_until_midnight():
+    # On the day itself the council may already have moved a bin on to next week.
+    collections = [
+        Collection(MONDAY, GREEN),
+        Collection(MONDAY, RED),
+        Collection(NEXT_MONDAY, GREEN),
+        Collection(NEXT_MONDAY, BLUE),
+    ]
+    assert next_collection(collections, MONDAY) == CollectionDay(MONDAY, (GREEN, RED))
+    assert next_collection(collections, MONDAY + timedelta(days=1)) == CollectionDay(
+        NEXT_MONDAY, (GREEN, BLUE)
+    )
 
 
 def test_display_data(config):
-    days = upcoming([Collection(MONDAY, GREEN)], MONDAY)
-    assert display_data(days, config.bin_names) == {
-        "collections": [
-            {
-                "day": 20815,
-                "weekday": "Monday",
-                "date": "28 December",
-                "bins": [{"name": "Green Bin", "lid": "#2E9E4F"}],
-            }
-        ]
+    day = CollectionDay(MONDAY, (GREEN,))
+    assert display_data(day, config.bin_names) == {
+        "collection": {
+            "day": 20815,
+            "weekday": "Monday",
+            "date": "28 December",
+            "bins": [{"name": "Green Bin", "lid": "#2E9E4F"}],
+        }
     }
+    assert display_data(None, config.bin_names) == {"collection": {}}
 
 
 def test_unknown_colour_falls_back_to_grey():
@@ -62,8 +72,7 @@ def test_unknown_colour_falls_back_to_grey():
         ),
         (
             MONDAY,
-            "Your green bin and red bin are being collected today. "
-            "After that, your blue bin is being collected on Monday the 4th of January.",
+            "Your green bin and red bin are being collected today.",
         ),
         (
             date(2027, 1, 3),
@@ -82,4 +91,4 @@ def test_speech(on, expected, config):
         Collection(MONDAY, RED),
         Collection(NEXT_MONDAY, BLUE),
     ]
-    assert speech(upcoming(collections, on), config.bin_names, on) == expected
+    assert speech(next_collection(collections, on), config.bin_names, on) == expected

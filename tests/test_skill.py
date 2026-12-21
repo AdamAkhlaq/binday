@@ -66,6 +66,11 @@ def event(request, *, skill_id=SKILL_ID, screen=True):
     }
 
 
+def saved_on(day):
+    noon = datetime(day.year, day.month, day.day, 12, tzinfo=UTC)
+    return storage.State("user-1", noon, tuple(COLLECTIONS))
+
+
 def intent(name):
     return event({"type": "IntentRequest", "intent": {"name": name}})
 
@@ -83,10 +88,7 @@ def test_speaks_shows_and_updates_the_widget(world, request_event):
     assert "green bin is being collected tomorrow" in response["outputSpeech"]["text"]
     (directive,) = response["directives"]
     schedule = directive["datasources"]["schedule"]
-    assert [day["date"] for day in schedule["collections"]] == [
-        "28 December",
-        "4 January",
-    ]
+    assert schedule["collection"]["date"] == "28 December"
     assert world.pushed == [("user-1", schedule)]
     assert world.state.user_id == "user-1"
 
@@ -103,18 +105,27 @@ def test_installing_the_widget_fills_it(world):
     assert len(world.pushed) == 1
 
 
-def test_uses_saved_dates_while_fresh(world):
-    world.state = storage.State("user-1", datetime.now(UTC), tuple(COLLECTIONS))
+def test_uses_dates_already_fetched_today(world):
+    world.state = saved_on(TODAY)
     skill.handler(event({"type": "LaunchRequest"}))
     assert world.lookups == 0
 
 
 def test_uses_old_dates_when_the_council_is_down(world):
     world.council_down = True
-    old = datetime.now(UTC) - timedelta(days=3)
-    world.state = storage.State("user-1", old, tuple(COLLECTIONS))
+    world.state = saved_on(TODAY - timedelta(days=3))
     response = skill.handler(event({"type": "LaunchRequest"}))["response"]
     assert "green bin" in response["outputSpeech"]["text"]
+
+
+def test_never_shows_a_partial_collection_when_the_council_is_down(world, monkeypatch):
+    world.council_down = True
+    world.state = saved_on(TODAY)
+    # The green bin went on the 28th, so its date after that is unknown.
+    monkeypatch.setattr(skill, "today", lambda: date(2026, 12, 29))
+    response = skill.handler(event({"type": "LaunchRequest"}))["response"]
+    assert response["outputSpeech"]["text"] == skill.UNAVAILABLE
+    assert world.pushed == []
 
 
 def test_apologises_when_there_is_nothing_to_show(world):
