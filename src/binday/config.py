@@ -1,0 +1,49 @@
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+CONFIG_PARAMETER = "/binday/config"
+REQUIRED = (
+    "UPRN",
+    "SESSION_URL",
+    "API_URL",
+    "REFERER",
+    "API_LOOKUP_ID",
+    "UPRN_FIELD",
+    "BIN_NAME_COLUMN",
+    "COLLECTION_DATE_COLUMN",
+    "LAST_COLLECTION_DATE_COLUMN",
+)
+OPTIONAL = ("BIN_NAMES", "ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    uprn: str
+    session_url: str
+    api_url: str
+    referer: str
+    api_lookup_id: str
+    uprn_field: str
+    bin_name_column: str
+    collection_date_column: str
+    last_collection_date_column: str
+    bin_names: Mapping[str, str]
+    alexa_client_id: str
+    alexa_client_secret: str
+
+    @classmethod
+    def from_mapping(cls, values: Mapping[str, str | None]) -> Config:
+        missing = [key for key in REQUIRED if not values.get(key)]
+        if missing:
+            raise ConfigError(f"Missing settings: {', '.join(missing)}")
+        return cls(
+            **{key.lower(): values[key] for key in REQUIRED},
+            bin_names=json.loads(values.get("BIN_NAMES") or "{}"),
+            alexa_client_id=values.get("ALEXA_CLIENT_ID") or "",
+            alexa_client_secret=values.get("ALEXA_CLIENT_SECRET") or "",
+        )

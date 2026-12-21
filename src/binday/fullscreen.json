@@ -1,0 +1,312 @@
+{
+  "type": "APL",
+  "version": "2024.3",
+  "theme": "light",
+  "settings": {
+    "idleTimeout": 60000
+  },
+  "resources": [
+    {
+      "colors": {
+        "calm": "#DCE6E8",
+        "action": "#FFD21F",
+        "ink": "#12242B",
+        "inkSoft": "#40555D"
+      }
+    }
+  ],
+  "graphics": {
+    "bin": {
+      "type": "AVG",
+      "version": "1.2",
+      "width": 100,
+      "height": 140,
+      "viewportWidth": 100,
+      "viewportHeight": 140,
+      "parameters": [
+        {
+          "name": "lid",
+          "type": "color",
+          "default": "#8E979D"
+        }
+      ],
+      "items": [
+        {
+          "type": "path",
+          "fill": "#12181B",
+          "pathData": "M20,131 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z M62,131 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z"
+        },
+        {
+          "type": "path",
+          "fill": "#465259",
+          "pathData": "M15,36 L85,36 L78,126 Q77.5,132 72,132 L28,132 Q22.5,132 22,126 Z"
+        },
+        {
+          "type": "path",
+          "stroke": "#5B6971",
+          "strokeWidth": 4,
+          "strokeLineCap": "round",
+          "pathData": "M36,54 L39,114 M50,54 L50,114 M64,54 L61,114"
+        },
+        {
+          "type": "path",
+          "fill": "${lid}",
+          "pathData": "M7,29 Q7,19 17,17.5 L78,8.5 Q93,7 93,20 L93,34 Q93,40 87,40 L13,40 Q7,40 7,34 Z"
+        }
+      ]
+    }
+  },
+  "mainTemplate": {
+    "parameters": [
+      "schedule"
+    ],
+    "items": [
+      {
+        "type": "Frame",
+        "width": "100vw",
+        "height": "100vh",
+        "bind": [
+          {
+            "name": "s",
+            "type": "number",
+            "value": "${Math.min(viewport.width / 1280, viewport.height / 800)}"
+          },
+          {
+            "name": "today",
+            "type": "number",
+            "value": "${Math.floor(localTime / 86400000)}"
+          },
+          {
+            "name": "days",
+            "type": "any",
+            "value": "${schedule.collections}"
+          },
+          {
+            "name": "index",
+            "type": "number",
+            "value": "${days[0].day >= today ? 0 : (days[1].day >= today ? 1 : (days[2].day >= today ? 2 : -1))}"
+          },
+          {
+            "name": "current",
+            "type": "any",
+            "value": "${index >= 0 ? days[index] : null}"
+          },
+          {
+            "name": "wait",
+            "type": "number",
+            "value": "${current ? current.day - today : -1}"
+          },
+          {
+            "name": "act",
+            "type": "boolean",
+            "value": "${wait == 0 || wait == 1}"
+          },
+          {
+            "name": "count",
+            "type": "number",
+            "value": "${current ? Math.min(current.bins.length, 4) : 1}"
+          },
+          {
+            "name": "following",
+            "type": "any",
+            "value": "${index >= 0 ? days[index + 1] : null}"
+          }
+        ],
+        "backgroundColor": "${act ? '#FFD21F' : '#DCE6E8'}",
+        "item": {
+          "type": "Container",
+          "width": "100%",
+          "height": "100%",
+          "justifyContent": "spaceBetween",
+          "paddingLeft": "${72 * s}",
+          "paddingRight": "${72 * s}",
+          "paddingTop": "${56 * s}",
+          "paddingBottom": "${52 * s}",
+          "items": [
+            {
+              "type": "Container",
+              "direction": "row",
+              "justifyContent": "spaceBetween",
+              "alignItems": "start",
+              "width": "100%",
+              "items": [
+                {
+                  "type": "Container",
+                  "shrink": 1,
+                  "items": [
+                    {
+                      "type": "Text",
+                      "text": "${wait == 0 ? 'Today' : (wait == 1 ? 'Tomorrow' : (current ? current.weekday : 'Bin day'))}",
+                      "color": "@ink",
+                      "fontFamily": "amazon-ember-display",
+                      "fontSize": "${128 * s}",
+                      "fontWeight": "700",
+                      "lineHeight": 1.0,
+                      "maxLines": 1
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${current ? (act ? current.weekday + ' ' + current.date : current.date) : 'Waiting for new dates from the council'}",
+                      "color": "@inkSoft",
+                      "fontSize": "${48 * s}",
+                      "fontWeight": "500",
+                      "lineHeight": 1.2,
+                      "paddingTop": "${8 * s}"
+                    }
+                  ]
+                },
+                {
+                  "type": "Text",
+                  "text": "${wait == 0 ? 'Collection day' : (wait == 1 ? 'Put out tonight' : (wait > 1 ? 'In ' + wait + ' days' : ''))}",
+                  "color": "@ink",
+                  "fontSize": "${48 * s}",
+                  "fontWeight": "700",
+                  "paddingTop": "${30 * s}"
+                }
+              ]
+            },
+            {
+              "type": "Container",
+              "direction": "row",
+              "justifyContent": "center",
+              "alignItems": "start",
+              "width": "100%",
+              "items": [
+                {
+                  "type": "Container",
+                  "alignItems": "center",
+                  "display": "${count > 0 ? 'normal' : 'none'}",
+                  "width": "${280 * s}",
+                  "paddingLeft": "${20 * s}",
+                  "paddingRight": "${20 * s}",
+                  "items": [
+                    {
+                      "type": "VectorGraphic",
+                      "source": "bin",
+                      "width": "100%",
+                      "height": "${(280 * s - 2 * 20 * s) * 1.4}",
+                      "scale": "best-fit",
+                      "align": "bottom",
+                      "lid": "${current.bins[0].lid ? current.bins[0].lid : '#8E979D'}"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${current.bins[0].name}",
+                      "color": "@ink",
+                      "fontSize": "${34 * s}",
+                      "fontWeight": "700",
+                      "textAlign": "center",
+                      "maxLines": 2,
+                      "paddingTop": "${8 * s}",
+                      "width": "100%"
+                    }
+                  ]
+                },
+                {
+                  "type": "Container",
+                  "alignItems": "center",
+                  "display": "${count > 1 ? 'normal' : 'none'}",
+                  "width": "${280 * s}",
+                  "paddingLeft": "${20 * s}",
+                  "paddingRight": "${20 * s}",
+                  "items": [
+                    {
+                      "type": "VectorGraphic",
+                      "source": "bin",
+                      "width": "100%",
+                      "height": "${(280 * s - 2 * 20 * s) * 1.4}",
+                      "scale": "best-fit",
+                      "align": "bottom",
+                      "lid": "${current.bins[1].lid ? current.bins[1].lid : '#8E979D'}"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${current.bins[1].name}",
+                      "color": "@ink",
+                      "fontSize": "${34 * s}",
+                      "fontWeight": "700",
+                      "textAlign": "center",
+                      "maxLines": 2,
+                      "paddingTop": "${8 * s}",
+                      "width": "100%"
+                    }
+                  ]
+                },
+                {
+                  "type": "Container",
+                  "alignItems": "center",
+                  "display": "${count > 2 ? 'normal' : 'none'}",
+                  "width": "${280 * s}",
+                  "paddingLeft": "${20 * s}",
+                  "paddingRight": "${20 * s}",
+                  "items": [
+                    {
+                      "type": "VectorGraphic",
+                      "source": "bin",
+                      "width": "100%",
+                      "height": "${(280 * s - 2 * 20 * s) * 1.4}",
+                      "scale": "best-fit",
+                      "align": "bottom",
+                      "lid": "${current.bins[2].lid ? current.bins[2].lid : '#8E979D'}"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${current.bins[2].name}",
+                      "color": "@ink",
+                      "fontSize": "${34 * s}",
+                      "fontWeight": "700",
+                      "textAlign": "center",
+                      "maxLines": 2,
+                      "paddingTop": "${8 * s}",
+                      "width": "100%"
+                    }
+                  ]
+                },
+                {
+                  "type": "Container",
+                  "alignItems": "center",
+                  "display": "${count > 3 ? 'normal' : 'none'}",
+                  "width": "${280 * s}",
+                  "paddingLeft": "${20 * s}",
+                  "paddingRight": "${20 * s}",
+                  "items": [
+                    {
+                      "type": "VectorGraphic",
+                      "source": "bin",
+                      "width": "100%",
+                      "height": "${(280 * s - 2 * 20 * s) * 1.4}",
+                      "scale": "best-fit",
+                      "align": "bottom",
+                      "lid": "${current.bins[3].lid ? current.bins[3].lid : '#8E979D'}"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${current.bins[3].name}",
+                      "color": "@ink",
+                      "fontSize": "${34 * s}",
+                      "fontWeight": "700",
+                      "textAlign": "center",
+                      "maxLines": 2,
+                      "paddingTop": "${8 * s}",
+                      "width": "100%"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "Text",
+              "color": "@inkSoft",
+              "fontSize": "${34 * s}",
+              "fontWeight": "500",
+              "textAlign": "center",
+              "maxLines": 1,
+              "width": "100%",
+              "text": "${following ? 'Then ' + following.weekday + ' ' + following.date + ': ' + following.bins[0].name + (following.bins[1] ? ', ' + following.bins[1].name : '') + (following.bins[2] ? ', ' + following.bins[2].name : '') + (following.bins[3] ? ', ' + following.bins[3].name : '') : ''}"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

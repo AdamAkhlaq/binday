@@ -1,0 +1,61 @@
+{
+  "manifest": {
+    "manifestVersion": "1.0",
+    "publishingInformation": {
+      "locales": {
+        "en-GB": {
+          "name": "Bin Day",
+          "summary": "Your next bin collection day",
+          "description": "Shows your next bin collection day and which bins to put out.",
+          "examplePhrases": [
+            "Alexa, open bin day",
+            "Alexa, ask bin day which bins go out",
+            "Alexa, ask bin day when the next bin day is"
+          ],
+          "keywords": ["bins", "recycling", "collection"]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": ["GB"],
+      "distributionMode": "PUBLIC",
+      "category": "UTILITIES"
+    },
+    "apis": {
+      "custom": {
+        "interfaces": [
+          {
+            "type": "ALEXA_PRESENTATION_APL",
+            "supportedViewports": [
+              {
+                "mode": "HUB",
+                "shape": "RECTANGLE",
+                "minWidth": 960,
+                "maxWidth": 1279,
+                "minHeight": 600,
+                "maxHeight": 959
+              },
+              {
+                "mode": "HUB",
+                "shape": "RECTANGLE",
+                "minWidth": 1280,
+                "maxWidth": 1920,
+                "minHeight": 600,
+                "maxHeight": 1279
+              }
+            ]
+          },
+          { "type": "ALEXA_DATA_STORE" },
+          {
+            "type": "ALEXA_DATASTORE_PACKAGEMANAGER",
+            "packages": [{ "id": "BinDayWidget" }]
+          },
+          {
+            "type": "ALEXA_EXTENSION",
+            "autoInitializedExtensions": [],
+            "requestedExtensions": [{ "uri": "alexaext:datastore:10" }]
+          }
+        ]
+      }
+    }
+  }
+}

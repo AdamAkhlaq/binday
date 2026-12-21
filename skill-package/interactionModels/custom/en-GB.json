@@ -1,0 +1,31 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "bin day",
+      "intents": [
+        {
+          "name": "NextCollectionIntent",
+          "slots": [],
+          "samples": [
+            "when is the next bin day",
+            "when is bin day",
+            "when is my next collection",
+            "when do the bins go out",
+            "which bins go out",
+            "which bin is it",
+            "which bin is it this week",
+            "which bins do I put out",
+            "what bins are being collected",
+            "is it bin day tomorrow"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

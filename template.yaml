@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Bin collection days on an Echo Show
+
+Parameters:
+  SkillId:
+    Type: String
+    AllowedPattern: ^amzn1\.ask\.skill\..+$
+
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: binday
+      CodeUri: src/
+      Handler: binday.skill.handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          SKILL_ID: !Ref SkillId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/binday/*
+            - Effect: Allow
+              Action: ssm:PutParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/binday/state
+      Events:
+        Alexa:
+          Type: AlexaSkill
+          Properties:
+            SkillId: !Ref SkillId
+        Refresh:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(10 0,8,16 * * ? *)
+            ScheduleExpressionTimezone: Europe/London
+            Input: '{"task": "refresh"}'
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Function}
+      RetentionInDays: 30
+
+Outputs:
+  FunctionArn:
+    Description: Set this as LAMBDA_ARN in .env
+    Value: !GetAtt Function.Arn

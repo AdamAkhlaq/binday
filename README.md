@@ -1,59 +1,101 @@
-# 🗑️ Binday – Bin Collection Reminder Tool
+# Binday
 
-**Binday** is a lightweight Python script that fetches upcoming bin collection details (e.g., recycling, general waste) from my local council. The API behind the council’s website is **not publicly documented**, so I reverse-engineered it and built a CLI tool that tells me which bins to put out and when.
+Shows your next bin collection day, and which bins to put out, on an Amazon Echo Show.
 
-This project demonstrates my ability to work with undocumented systems, handle HTTP requests and JSON parsing, and create practical tools for everyday use—while also maintaining security and privacy through the use of environment variables.
+- **Home screen widget:** the next collection day with a picture of each bin. It turns bright yellow the day before and on collection day.
+- **Voice and full screen:** say "Alexa, open bin day", or tap the widget.
+- **Terminal:** run `uv run binday`.
 
----
+It runs as a private Alexa skill on your own Amazon account, so nothing needs publishing to the Alexa store.
 
-## 🚀 Features
+## How it works
 
-- ✅ **Reverse-engineered** a private council API via browser developer tools
-- 📡 **Replicated web requests** in Python using the `requests` module
-- 🧹 **Parsed JSON and XML data** to extract and display only the bin types and dates
-- 🔐 **Used environment variables** to securely store location-specific data (e.g., postcode, address ID)
-- 🖥️ **Created a `.bat` file** to run the script easily from the Windows terminal
+1. An AWS Lambda function looks up your address on the council's website three times a day.
+2. It saves the dates and sends them to the widget through Alexa's Data Store API.
+3. The widget works out "today" and "tomorrow" itself, so it stays right even if an update is missed.
 
----
+The council lookup is undocumented and could change without notice. If it does, the widget shows the dates it already has, then "Waiting for new dates from the council".
 
-## 💻 Example Output
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
+
+### 1. Add your address
+
+Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). Then check it works:
 
 ```bash
-C:\>binday
-Next bin collection on Monday, 1 January 2024:
- - General Waste
- - Recycling
+uv run binday
 ```
 
----
+### 2. Put the widget on your Echo Show
 
-## 🔐 Privacy Considerations
+This step doesn't need AWS. The widget shows a placeholder until step 3.
 
-All sensitive information (such as postcode or address identifiers) is handled via environment variables, ensuring:
+1. Create a free account at [developer.amazon.com](https://developer.amazon.com/alexa/console/ask), using the same Amazon login as your Echo Show.
+2. Check that the Echo Show's language is set to English (United Kingdom).
+3. Sign in to the Alexa command line tool. Answer no when it offers to link an AWS account.
 
-- No personal data is stored in the codebase
-- The script remains safe to store, version, or demo
-- Quick and secure reconfiguration if location changes
+   ```bash
+   npx ask-cli configure
+   ```
 
-Copy `.env.example` to `.env` and fill in the values for your council.
+4. Build and upload the skill:
 
----
+   ```bash
+   uv run binday package
+   ```
 
-## 🧠 What I Learned
+   ```bash
+   npx ask-cli deploy
+   ```
 
-- How to inspect and decode web traffic to reverse-engineer undocumented APIs
-- Building HTTP requests in Python that mimic real browser behavior
-- Using `.env` files and environment variables for safe, configurable scripts
-- Creating clean and portable tools for terminal-based automation on Windows
+5. In the developer console, open Bin Day, go to the **Test** tab and switch testing to **Development**.
+6. Go to **Build > Multimodal Responses > Widget**, open BinDayWidget, click **Install**, choose your Echo Show and click **Send to Device**.
+7. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
 
----
+### 3. Connect it to your bin dates
 
-## 👨‍💻 Why I Built This
+1. Create an [AWS account](https://aws.amazon.com/) and upgrade it to the **Paid plan**. Accounts left on the Free plan close after 6 months. This project should fit within the monthly allowances that stay free on the Paid plan.
+2. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), and sign in to the AWS CLI.
+3. In the developer console, copy the skill ID into `ALEXA_SKILL_ID` in `.env`. Then copy the client ID and secret from **Tools > Permissions** into `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`.
+4. Save your settings to AWS, where they are stored encrypted:
 
-I created Binday to avoid manually checking my council’s bin collection schedule through a cumbersome website. This project allowed me to:
+   ```bash
+   uv run binday sync-config
+   ```
 
-- Solve a real-world problem using code
-- Practice API analysis and scripting
-- Automate a repetitive task efficiently
+5. Deploy the function, using your own skill ID:
 
----
+   ```bash
+   sam build && sam deploy --parameter-overrides SkillId=amzn1.ask.skill.your-id
+   ```
+
+6. Copy the `FunctionArn` it prints into `LAMBDA_ARN` in `.env`, then run `uv run binday package` and `npx ask-cli deploy` again.
+7. Say "Alexa, open bin day". This links your Echo and fills in the widget.
+
+After changing `.env`, run `uv run binday sync-config` again. After changing the widget, increase `version` in its `manifest.json`, upload the skill and install the widget again.
+
+## Privacy
+
+Your address, council settings and Alexa credentials live only in `.env`, which Git ignores, and in encrypted storage in your own AWS account.
+
+## Development
+
+```bash
+uv run pytest
+```
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+```
+
+| Path | What it is |
+|---|---|
+| `src/binday/council.py` | Looks up collections on the council's website |
+| `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
+| `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
+| `src/binday/widget.py` | Sends dates to the widget |
+| `src/binday/fullscreen.json` | Full-screen design |
+| `skill-package/` | Alexa skill settings, phrases and widget design |
+| `template.yaml` | AWS resources |

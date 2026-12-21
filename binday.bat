@@ -1,2 +1,2 @@
 @echo off
-python "%~dp0binday.py" %*
+uv run --project "%~dp0." binday %*

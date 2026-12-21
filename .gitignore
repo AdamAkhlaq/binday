@@ -1,5 +1,11 @@
-# Ignore .env variables
 .env
-
-# Ignore logging outputs
 *.log
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Deployment output
+.ask/
+.aws-sam/
+build/
