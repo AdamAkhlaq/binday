@@ -117,7 +117,7 @@
             "value": "${current ? Math.min(current.bins.length, 4) : 1}"
           }
         ],
-        "accessibilityLabel": "${current ? 'Next bin collection, ' + current.weekday + ' ' + current.date : 'Bin day'}",
+        "accessibilityLabel": "${current ? 'Next bin collection, ' + current.weekday + ' ' + current.date : 'binday'}",
         "onPress": [
           {
             "type": "SendEvent",
@@ -149,7 +149,7 @@
                 "items": [
                   {
                     "type": "Text",
-                    "text": "${wait == 0 ? 'Today' : (wait == 1 ? 'Tomorrow' : (current ? current.weekday : 'Bin day'))}",
+                    "text": "${wait == 0 ? 'Today' : (wait == 1 ? 'Tomorrow' : (current ? current.weekday : 'binday'))}",
                     "color": "@ink",
                     "fontFamily": "amazon-ember-display",
                     "fontSize": "${50 * s}",

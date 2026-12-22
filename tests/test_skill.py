@@ -206,7 +206,7 @@ def test_state_survives_storage():
 
 
 def test_widget_reads_the_data_the_skill_sends():
-    package = SKILL_PACKAGE / "dataStorePackages/BinDayWidget"
+    package = SKILL_PACKAGE / "dataStorePackages/binday"
     document = json.loads((package / "documents/document.json").read_text("utf-8"))
     (binding,) = document["settings"]["DataStore"]["dataBindings"]
     assert (binding["namespace"], binding["key"]) == (widget.NAMESPACE, widget.KEY)

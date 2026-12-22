@@ -4,7 +4,7 @@
     "publishingInformation": {
       "locales": {
         "en-GB": {
-          "name": "Bin Day",
+          "name": "binday",
           "summary": "Your next bin collection day",
           "description": "Shows your next bin collection day and which bins to put out.",
           "examplePhrases": [
@@ -51,7 +51,7 @@
           { "type": "ALEXA_DATA_STORE" },
           {
             "type": "ALEXA_DATASTORE_PACKAGEMANAGER",
-            "packages": [{ "id": "BinDayWidget" }]
+            "packages": [{ "id": "binday" }]
           },
           {
             "type": "ALEXA_EXTENSION",

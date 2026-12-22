@@ -8,7 +8,7 @@
         {
           "targetViewport": "WIDGET_M",
           "metadata": {
-            "name": "Bin Day",
+            "name": "binday",
             "description": "Shows your next bin collection day and which bins to put out.",
             "keywords": [
               "bins",
@@ -25,7 +25,7 @@
     }
   },
   "manifest": {
-    "id": "BinDayWidget",
+    "id": "binday",
     "version": "1.0.0",
     "installStateChanges": "INFORM",
     "updateStateChanges": "INFORM",
