@@ -155,10 +155,35 @@ def test_scheduled_refresh_updates_the_widget(world):
     assert len(world.pushed) == 1
 
 
+def test_scheduled_refresh_asks_the_council_once_a_day(world):
+    world.state = saved_on(TODAY)
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 0
+    assert len(world.pushed) == 1
+
+
+def test_scheduled_refresh_asks_again_until_every_bin_has_a_new_date(
+    world, monkeypatch
+):
+    # The green bin went yesterday, and the council hasn't published its next date.
+    monkeypatch.setattr(skill, "today", lambda: date(2026, 12, 29))
+    world.state = saved_on(date(2026, 12, 29))
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 1
+
+
 def test_scheduled_refresh_fails_loudly_so_aws_retries(world):
     world.council_down = True
     with pytest.raises(CouncilError):
         skill.handler({"task": "refresh"})
+
+
+def test_an_outage_keeps_the_saved_dates(world):
+    world.state = saved = saved_on(TODAY - timedelta(days=1))
+    world.council_down = True
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    assert world.state == saved
 
 
 def test_rejects_other_skills(world):

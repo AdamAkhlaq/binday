@@ -31,6 +31,10 @@ def test_reads_next_and_last_dates(config):
         {},
         {"integration": None},
         {"integration": {"transformed": {"rows_data": []}}},
+        ["not", "an", "object"],
+        response("not a row"),
+        response({"Renamed": GREEN, "Next": "2026-12-28"}),
+        response({"Bin": GREEN, "Next": "28/12/2026"}),
     ],
 )
 def test_rejects_responses_without_collections(bad, config):

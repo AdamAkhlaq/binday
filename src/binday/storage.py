@@ -26,6 +26,15 @@ class State:
     def is_fresh(self, on: date) -> bool:
         return self.fetched_on == on
 
+    def is_settled(self, on: date) -> bool:
+        """Whether today's lookup worked and gave every bin an upcoming date.
+
+        The council can be slow to publish a bin's next date after a collection.
+        """
+        bins = {item.council_name for item in self.collections}
+        upcoming = {item.council_name for item in self.collections if item.date >= on}
+        return self.is_fresh(on) and bins == upcoming
+
     def is_complete(self, on: date) -> bool:
         """Whether every bin's next date is still known.
 

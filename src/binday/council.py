@@ -35,24 +35,24 @@ def fetch_collections(config: Config, timeout: float = 10) -> list[Collection]:
 
 
 def parse_collections(response: dict, config: Config) -> list[Collection]:
-    if response.get("status") == "error":
-        raise CouncilError("The council lookup returned an error")
-    transformed = (response.get("integration") or {}).get("transformed") or {}
-    rows = transformed.get("rows_data")
-    if not isinstance(rows, dict) or not rows:
-        raise CouncilError("The council returned no collections for this address")
-
     # The next date can roll over on collection day itself, so the last date is
     # needed too or a bin going out today would disappear.
     columns = (config.collection_date_column, config.last_collection_date_column)
-    return sorted(
-        {
+    try:
+        if response.get("status") == "error":
+            raise CouncilError("The council lookup returned an error")
+        transformed = (response.get("integration") or {}).get("transformed") or {}
+        collections = {
             Collection(date.fromisoformat(row[column]), row[config.bin_name_column])
-            for row in rows.values()
+            for row in dict(transformed.get("rows_data") or {}).values()
             for column in columns
             if row.get(column)
         }
-    )
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise CouncilError("The council's response has changed format") from error
+    if not collections:
+        raise CouncilError("The council returned no collections for this address")
+    return sorted(collections)
 
 
 def _get_json(

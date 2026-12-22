@@ -28,8 +28,9 @@ def handler(event: dict, _context: object = None) -> dict:
 def refresh() -> None:
     config = storage.load_config()
     state = storage.load_state()
-    state = state.with_collections(council.fetch_collections(config))
-    storage.save_state(state)
+    if not state.is_settled(today()):
+        state = state.with_collections(council.fetch_collections(config))
+        storage.save_state(state)
     if state.user_id:
         push(config, state)
     else:
