@@ -50,9 +50,10 @@ This step doesn't need AWS. The widget shows a placeholder until step 3.
    npx ask-cli deploy
    ```
 
-5. In the developer console, open Bin Day, go to the **Test** tab and switch testing to **Development**.
-6. Go to **Build > Multimodal Responses > Widget**, open BinDayWidget, click **Install**, choose your Echo Show and click **Send to Device**.
-7. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
+   This also turns on testing for your own Amazon account. The skill stays private unless you submit it to the store.
+
+5. In the developer console, open Bin Day, go to **Build > Multimodal Responses > Widget**, open BinDayWidget, click **Install**, choose your Echo Show and click **Send to Device**.
+6. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
 
 ### 3. Connect it to your bin dates
 

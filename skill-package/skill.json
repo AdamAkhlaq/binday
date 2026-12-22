@@ -18,10 +18,14 @@
       "isAvailableWorldwide": false,
       "distributionCountries": ["GB"],
       "distributionMode": "PUBLIC",
-      "category": "UTILITIES"
+      "category": "CALENDARS_AND_REMINDERS"
     },
     "apis": {
       "custom": {
+        "endpoint": {
+          "uri": "https://binday.invalid/",
+          "sslCertificateType": "Trusted"
+        },
         "interfaces": [
           {
             "type": "ALEXA_PRESENTATION_APL",
