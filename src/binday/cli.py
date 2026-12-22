@@ -11,7 +11,8 @@ from .config import CONFIG_PARAMETER, OPTIONAL, REQUIRED, Config, ConfigError
 from .council import CouncilError, fetch_collections
 from .schedule import next_collection, today
 
-REGION = "eu-west-1"
+# Never the default profile, which may belong to another AWS account.
+PROFILE = "binday"
 
 
 def main() -> None:
@@ -66,7 +67,7 @@ def sync_config(env: dict[str, str | None]) -> None:
         "Value": json.dumps(values),
     }
     # Passed through stdin so that the secrets never appear in the process list.
-    command = ["aws", "ssm", "put-parameter", "--region", REGION]
+    command = ["aws", "ssm", "put-parameter", "--profile", PROFILE]
     subprocess.run(
         [*command, "--cli-input-json", "file:///dev/stdin"],
         input=json.dumps(request),
@@ -74,4 +75,4 @@ def sync_config(env: dict[str, str | None]) -> None:
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    print(f"Saved your settings to {CONFIG_PARAMETER} in {REGION}")
+    print(f"Saved your settings to {CONFIG_PARAMETER}")

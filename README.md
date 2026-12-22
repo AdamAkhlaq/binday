@@ -52,13 +52,18 @@ This step doesn't need AWS. The widget shows a placeholder until step 3.
 
    This also turns on testing for your own Amazon account. The skill stays private unless you submit it to the store.
 
-5. In the developer console, open Bin Day, go to **Build > Multimodal Responses > Widget**, open BinDayWidget, click **Install**, choose your Echo Show and click **Send to Device**.
+5. In the developer console, open Bin Day, go to **Build > Multimodal Responses > Widget**, click **Edit** next to BinDayWidget, then click **Install** at the bottom of the page, choose your Echo Show and click **Send to Device**.
 6. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
 
 ### 3. Connect it to your bin dates
 
 1. Create an [AWS account](https://aws.amazon.com/) and upgrade it to the **Paid plan**. Accounts left on the Free plan close after 6 months. This project should fit within the monthly allowances that stay free on the Paid plan.
-2. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), and sign in to the AWS CLI.
+2. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html). Then sign in to your new account under a profile called `binday`. If it asks for a region, use the one your AWS project was given, such as `eu-west-2` (London). This project only uses that profile, so it can't touch any other AWS accounts on your computer.
+
+   ```bash
+   aws login --profile binday
+   ```
+
 3. In the developer console, copy the skill ID into `ALEXA_SKILL_ID` in `.env`. Then copy the client ID and secret from **Tools > Permissions** into `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`.
 4. Save your settings to AWS, where they are stored encrypted:
 

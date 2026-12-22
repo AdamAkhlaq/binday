@@ -2,7 +2,7 @@ version = 0.1
 
 [default.global.parameters]
 stack_name = "binday"
-region = "eu-west-1"
+profile = "binday"
 
 [default.deploy.parameters]
 capabilities = "CAPABILITY_IAM"
