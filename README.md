@@ -1,90 +1,62 @@
-# Binday
+# binday
 
-Shows your next bin collection day, and which bins to put out, on an Amazon Echo Show.
+A home screen widget for the Amazon Echo Show that tells you when your next bin collection is, and which bins to put out.
 
-- **Home screen widget:** the next collection day with a picture of each bin. It turns bright yellow the day before and on collection day.
-- **Voice and full screen:** say "Alexa, open bin day", or tap the widget.
-- **Terminal:** run `uv run binday`.
+![The widget on three days: a pale card reading "Monday 4 January, in 4 days", then a yellow card reading "Tomorrow, put out tonight", then a yellow card reading "Today, collection day". Each shows a green, a blue and a black bin.](docs/widget.png)
 
-It runs as a private Alexa skill on your own Amazon account, so nothing needs publishing to the Alexa store.
+My council publishes collection dates, but only behind a form on its website. An Echo Show is already on all day, so binday puts the answer there.
+
+- **At a glance:** the widget shows the next collection with a picture of each bin. It turns yellow the day before, and stays up until the end of collection day.
+- **By voice:** say "Alexa, open bin day" and Alexa tells you which bins are going out and when, with a full-screen version of the widget.
+- **In the terminal:** `uv run binday` prints the next collection.
+
+It's a private Alexa skill that runs on my own Amazon and AWS accounts. It isn't in the Alexa store.
 
 ## How it works
 
-1. An AWS Lambda function looks up your address on the council's website three times a day.
-2. It saves the dates and sends them to the widget through Alexa's Data Store API.
-3. The widget works out "today" and "tomorrow" itself, so it stays right even if an update is missed. Bin day stays on screen until midnight.
-
-The council lookup is undocumented and could change without notice. If it does, the widget keeps showing the next collection until that day has passed, then "Waiting for new dates from the council".
-
-## Setup
-
-You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
-
-### 1. Add your address
-
-Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). Then check it works:
-
-```bash
-uv run binday
+```mermaid
+flowchart LR
+    timer["EventBridge Scheduler"] --> fn
+    voice["'Alexa, open bin day'"] --> alexa["Alexa"]
+    alexa <--> fn["Lambda function"]
+    fn <--> council["Council website"]
+    fn <--> ssm[("Parameter Store<br/>encrypted settings<br/>and saved dates")]
+    fn --> store["Alexa Data Store API"]
+    store --> widget["Echo Show widget"]
 ```
 
-### 2. Put the widget on your Echo Show
+1. Just after midnight, a timer starts a small Python function on AWS Lambda.
+2. The function asks the council's website for the collection dates for my address and saves them.
+3. It sends the next collection to the Echo Show, which keeps its own copy.
+4. The widget works out "today", "tomorrow" and "in 4 days" from the Echo's clock.
 
-This step doesn't need AWS. The widget shows a placeholder until step 3.
+There's no server and no database, and it should fit within AWS's free monthly allowances.
 
-1. Create a free account at [developer.amazon.com](https://developer.amazon.com/alexa/console/ask), using the same Amazon login as your Echo Show.
-2. Check that the Echo Show's language is set to English (United Kingdom).
-3. Sign in to the Alexa command line tool. Answer no when it offers to link an AWS account.
+## Design decisions
 
-   ```bash
-   npx ask-cli configure
-   ```
+**The widget does its own counting.** The function sends a date, never the word "tomorrow". If the internet, AWS or the council's website is down, the countdown carries on and the widget still turns yellow on the right day.
 
-4. Build and upload the skill:
+**It never shows half an answer.** The council only gives each bin's next date. Once a collection has passed, old data can't say which bins come after it, so the widget says it's waiting for new dates instead of guessing.
 
-   ```bash
-   uv run binday package
-   ```
+**It asks the council once a day.** Two later runs only ask again if the first one failed, or if the council hadn't published a bin's next date yet. Dates can move around bank holidays, so asking less often could miss a change.
 
-   ```bash
-   npx ask-cli deploy
-   ```
+**Deploying code can't change permissions.** All the access rules are in [`access.yaml`](access.yaml), which only an administrator can deploy. Everyday deployments use a role that can update this one app and nothing else.
 
-   This also turns on testing for your own Amazon account. The skill stays private unless you submit it to the store.
+## Security and privacy
 
-5. In the developer console, open Bin Day, go to **Build > Multimodal Responses > Widget**, click **Edit** next to BinDayWidget, then click **Install** at the bottom of the page, choose your Echo Show and click **Send to Device**.
-6. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
+- Your address, council details and credentials are kept out of Git, in `.env`, and encrypted in your own AWS account.
+- The function has no public web address. Only your own Alexa skill and the timer can start it.
+- The function can read its settings, update its saved dates and write its own logs. It can't do anything else in the account.
+- Nothing is shared with anyone except the council, which gets your property number, and Amazon, which gets the dates to display.
 
-### 3. Connect it to your bin dates
+## Limitations
 
-1. Create an [AWS account](https://aws.amazon.com/) and upgrade it to the **Paid plan**. Accounts left on the Free plan close after 6 months. This project should fit within the monthly allowances that stay free on the Paid plan.
-2. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html). Then sign in to your new account under a profile called `binday`. If it asks for a region, use the one your AWS project was given, such as `eu-west-2` (London). This project only uses that profile, so it can't touch any other AWS accounts on your computer.
+- The council lookup isn't an official API, and it could change without notice. It's configured through `.env`, but it will only suit councils whose websites use the same kind of form.
+- Alexa widgets need an Echo Show, and this one has only been used on an Echo Show 8 (3rd generation) set to English (United Kingdom).
 
-   ```bash
-   aws login --profile binday
-   ```
+## Run it yourself
 
-3. In the developer console, copy the skill ID into `ALEXA_SKILL_ID` in `.env`. Then copy the client ID and secret from **Tools > Permissions** into `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`.
-4. Save your settings to AWS, where they are stored encrypted:
-
-   ```bash
-   uv run binday sync-config
-   ```
-
-5. Deploy the function, using your own skill ID:
-
-   ```bash
-   sam build && sam deploy --parameter-overrides SkillId=amzn1.ask.skill.your-id
-   ```
-
-6. Copy the `FunctionArn` it prints into `LAMBDA_ARN` in `.env`, then run `uv run binday package` and `npx ask-cli deploy` again.
-7. Say "Alexa, open bin day". This links your Echo and fills in the widget.
-
-After changing `.env`, run `uv run binday sync-config` again. After changing the widget, increase `version` in its `manifest.json`, upload the skill and install the widget again.
-
-## Privacy
-
-Your address, council settings and Alexa credentials live only in `.env`, which Git ignores, and in encrypted storage in your own AWS account.
+See the [setup guide](docs/setup.md).
 
 ## Development
 
@@ -101,7 +73,13 @@ uv run ruff check . && uv run ruff format --check .
 | `src/binday/council.py` | Looks up collections on the council's website |
 | `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
+| `src/binday/storage.py` | Saves the dates and reads the settings |
 | `src/binday/widget.py` | Sends dates to the widget |
 | `src/binday/fullscreen.json` | Full-screen design |
 | `skill-package/` | Alexa skill settings, phrases and widget design |
-| `template.yaml` | AWS resources |
+| `template.yaml` | The app on AWS: function, timer and logs |
+| `access.yaml` | Permissions on AWS |
+
+## Licence
+
+[MIT](LICENCE)

@@ -1,0 +1,106 @@
+# Setting up binday
+
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
+
+## 1. Add your address
+
+Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). The other values come from the requests your council's bin collection form makes, which you can see in your browser's developer tools. Then check it works:
+
+```bash
+uv run binday
+```
+
+## 2. Put the widget on your Echo Show
+
+This step doesn't need AWS. The widget shows a placeholder until step 3.
+
+1. Create a free account at [developer.amazon.com](https://developer.amazon.com/alexa/console/ask), using the same Amazon login as your Echo Show.
+2. Check that the Echo Show's language is set to English (United Kingdom).
+3. Sign in to the Alexa command line tool. Answer no when it offers to link an AWS account.
+
+   ```bash
+   npx ask-cli configure
+   ```
+
+4. Build and upload the skill:
+
+   ```bash
+   uv run binday package
+   ```
+
+   ```bash
+   npx ask-cli deploy
+   ```
+
+   This also turns on testing for your own Amazon account. The skill stays private unless you submit it to the store.
+
+5. In the developer console, open binday and go to **Build > Multimodal Responses > Widget**. Click **Edit** next to the binday widget, then click **Install** at the bottom of the page, choose your Echo Show and click **Send to Device**.
+6. If the widget doesn't appear, add it from the Widget Gallery on the Echo Show.
+
+## 3. Connect it to your bin dates
+
+You need an [AWS account](https://aws.amazon.com/), the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and the [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html). AWS closes accounts left on the Free plan after 6 months, so upgrade to the Paid plan before then.
+
+### Set up access
+
+There are two AWS profiles. `binday-admin` is your own sign-in, used only to set up permissions. `binday` can update this app and nothing else, and is what every other command uses. Neither touches any other AWS accounts on your computer.
+
+1. Sign in as yourself. If it asks for a region, use the one your AWS project was given, such as `eu-west-2` (London).
+
+   ```bash
+   aws login --profile binday-admin
+   ```
+
+2. Create the permissions:
+
+   ```bash
+   aws cloudformation deploy --profile binday-admin --stack-name binday-access --template-file access.yaml --capabilities CAPABILITY_NAMED_IAM
+   ```
+
+3. Find the address of the limited role:
+
+   ```bash
+   aws cloudformation describe-stacks --profile binday-admin --stack-name binday-access --query "Stacks[0].Outputs[0].OutputValue" --output text
+   ```
+
+4. Add the limited profile to `~/.aws/config`, using that address and your own region:
+
+   ```ini
+   [profile binday]
+   role_arn = arn:aws:iam::123456789012:role/binday-deploy
+   source_profile = binday-admin
+   region = eu-west-2
+   ```
+
+### Deploy
+
+1. In the developer console, copy the skill ID into `ALEXA_SKILL_ID` in `.env`. Then copy the client ID and secret from **Tools > Permissions** into `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`.
+2. Save your settings to AWS, where they are stored encrypted:
+
+   ```bash
+   uv run binday sync-config
+   ```
+
+3. Deploy the function, using your own skill ID. The first time needs your own sign-in, because it also creates a private bucket for uploads.
+
+   ```bash
+   sam build && sam deploy --profile binday-admin --parameter-overrides SkillId=amzn1.ask.skill.your-id
+   ```
+
+4. Copy the `FunctionArn` it prints into `LAMBDA_ARN` in `.env`, then run `uv run binday package` and `npx ask-cli deploy` again.
+5. Say "Alexa, open bin day". This links your Echo and fills in the widget.
+
+## Making changes
+
+| After changing | Do this |
+|---|---|
+| `.env` | `uv run binday sync-config` |
+| The code or `template.yaml` | `sam build && sam deploy` |
+| `access.yaml` | Repeat step 2 of "Set up access" |
+| The widget | Increase `version` in its `manifest.json`, upload the skill and install the widget again |
+
+Your sign-in lasts up to 12 hours. The widget keeps updating after it expires, or if you sign out:
+
+```bash
+aws logout --profile binday-admin
+```
