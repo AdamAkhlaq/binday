@@ -21,7 +21,8 @@ Resources:
       Environment:
         Variables:
           SKILL_ID: !Ref SkillId
-      Role: !GetAtt FunctionRole.Arn
+      # Roles live in access.yaml, so that deploying code can't change permissions.
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/binday-function
       LoggingConfig:
         LogGroup: !Ref Logs
       Events:
@@ -32,41 +33,15 @@ Resources:
         Refresh:
           Type: ScheduleV2
           Properties:
+            Name: binday-refresh
+            # The council is asked once a day. The later runs only ask again if the
+            # first one failed or a bin's next date wasn't published yet.
             ScheduleExpression: cron(10 0,8,16 * * ? *)
             ScheduleExpressionTimezone: Europe/London
             Input: '{"task": "refresh"}'
+            RoleArn: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/binday-schedule
             RetryPolicy:
               MaximumRetryAttempts: 2
-
-  # Written out in full because the role SAM generates can write to any log group.
-  FunctionRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: binday
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource:
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/binday/config
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/binday/state
-              - Effect: Allow
-                Action: ssm:PutParameter
-                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/binday/state
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !GetAtt Logs.Arn
 
   Logs:
     Type: AWS::Logs::LogGroup

@@ -5,5 +5,5 @@ stack_name = "binday"
 profile = "binday"
 
 [default.deploy.parameters]
-capabilities = "CAPABILITY_IAM"
 resolve_s3 = true
+s3_prefix = "binday"
