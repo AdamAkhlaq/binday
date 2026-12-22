@@ -2,7 +2,7 @@
 
 A home screen widget for the Amazon Echo Show that tells you when your next bin collection is, and which bins to put out.
 
-![The widget on three days: a pale card reading "Monday 4 January, in 4 days", then a yellow card reading "Tomorrow, put out tonight", then a yellow card reading "Today, collection day". Each shows a green, a blue and a black bin.](docs/widget.png)
+![The widget in three different weeks. A pale card reads "Monday 4 January, in 4 days" and shows a green, a blue and a black bin. A yellow card reads "Tomorrow, Monday 11 January, put out tonight" and shows a green, a red and a black bin. Another yellow card reads "Today, Monday 18 January, collection day" and shows a green, a blue and a black bin.](docs/widget.png)
 
 My council publishes collection dates, but only behind a form on its website. An Echo Show is already on all day, so binday puts the answer there.
 
