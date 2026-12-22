@@ -134,6 +134,14 @@ def test_apologises_when_there_is_nothing_to_show(world):
     assert response["outputSpeech"]["text"] == skill.UNAVAILABLE
 
 
+def test_an_echo_linked_while_the_council_is_down_gets_the_next_update(world):
+    world.council_down = True
+    skill.handler(event({"type": "LaunchRequest"}))
+    world.council_down = False
+    skill.handler({"task": "refresh"})
+    assert [user_id for user_id, _ in world.pushed] == ["user-1"]
+
+
 def test_still_answers_when_the_widget_update_fails(world):
     world.widget_down = True
     response = skill.handler(event({"type": "LaunchRequest"}))["response"]

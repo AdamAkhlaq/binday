@@ -108,10 +108,10 @@ def load_schedule(system: dict) -> tuple[Config, storage.State] | None:
             )
         except council.CouncilError:
             log.exception("Live council lookup failed")
-            if not state.is_complete(on):
-                return None
     if state != saved:
         storage.save_state(state)
+    if not state.is_complete(on):
+        return None
     try:
         push(config, state)
     except widget.WidgetError:

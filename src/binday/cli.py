@@ -60,17 +60,15 @@ def package(env: dict[str, str | None]) -> None:
 def sync_config(env: dict[str, str | None]) -> None:
     Config.from_mapping(env)
     values = {key: env[key] for key in (*REQUIRED, *OPTIONAL) if env.get(key)}
-    request = {
-        "Name": CONFIG_PARAMETER,
-        "Type": "SecureString",
-        "Overwrite": True,
-        "Value": json.dumps(values),
-    }
     # Passed through stdin so that the secrets never appear in the process list.
-    command = ["aws", "ssm", "put-parameter", "--profile", PROFILE]
     subprocess.run(
-        [*command, "--cli-input-json", "file:///dev/stdin"],
-        input=json.dumps(request),
+        [
+            *("aws", "ssm", "put-parameter", "--profile", PROFILE, "--overwrite"),
+            *("--name", CONFIG_PARAMETER),
+            *("--type", "SecureString"),
+            *("--value", "file:///dev/stdin"),
+        ],
+        input=json.dumps(values),
         text=True,
         check=True,
         stdout=subprocess.DEVNULL,

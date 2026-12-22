@@ -77,7 +77,7 @@ def load_config() -> Config:
 
 def load_state() -> State:
     try:
-        response = _client().get_parameter(Name=STATE_PARAMETER)
+        response = _client().get_parameter(Name=STATE_PARAMETER, WithDecryption=True)
     except _client().exceptions.ParameterNotFound:
         return State()
     return State.from_json(response["Parameter"]["Value"])
@@ -85,5 +85,8 @@ def load_state() -> State:
 
 def save_state(state: State) -> None:
     _client().put_parameter(
-        Name=STATE_PARAMETER, Value=state.to_json(), Type="String", Overwrite=True
+        Name=STATE_PARAMETER,
+        Value=state.to_json(),
+        Type="SecureString",
+        Overwrite=True,
     )
