@@ -14,21 +14,23 @@ It's a private Alexa skill that runs on my own Amazon and AWS accounts. It isn't
 
 ## How it works
 
-```mermaid
-flowchart LR
-    timer["EventBridge Scheduler"] --> fn
-    voice["'Alexa, open bin day'"] --> alexa["Alexa"]
-    alexa <--> fn["Lambda function"]
-    fn <--> council["Council website"]
-    fn <--> ssm[("Parameter Store<br/>encrypted settings<br/>and saved dates")]
-    fn --> store["Alexa Data Store API"]
-    store --> widget["Echo Show widget"]
-```
+[![Diagram of how binday works. A daily timer starts a Lambda function in my AWS account, which reads its saved settings, asks the council's website for dates, saves them, and sends the next collection through Alexa's Data Store API to the widget on the Echo Show. Asking Alexa runs the same function.](docs/architecture.png)](docs/architecture.png)
+
+**Every day**
 
 1. Just after midnight, a timer starts a small Python function on AWS Lambda.
-2. The function asks the council's website for the collection dates for my address and saves them.
-3. It sends the next collection to the Echo Show, which keeps its own copy.
-4. The widget works out "today", "tomorrow" and "in 4 days" from the Echo's clock.
+2. The function loads its settings and the dates it saved last time.
+3. It asks the council's website for the collection dates for my address.
+4. It saves the new dates.
+5. It sends the next collection to Alexa's Data Store.
+6. The Echo Show keeps its own copy, and the widget works out "today", "tomorrow" and "in 4 days" from the Echo's clock.
+
+**When I ask "Alexa, open bin day"**
+
+- **A:** The Echo Show passes the question to Alexa.
+- **B:** Alexa asks the same function, which answers with speech and a full-screen version.
+
+The [full system design](docs/system-design.png) also covers what happens when something breaks, and how it's deployed. Both drawings can be edited by opening their `.excalidraw` files from [docs](docs) in [Excalidraw](https://excalidraw.com).
 
 There's no server and no database, and it should fit within AWS's free monthly allowances.
 
