@@ -526,7 +526,6 @@ def test_scheduled_refresh_keeps_an_echo_linked_meanwhile(
     assert world.state.collections == tuple(COLLECTIONS)
 
 
-@pytest.mark.parametrize("before", [storage.State(), storage.State("user-0")])
 def test_a_failed_refresh_sends_what_another_request_saved_meanwhile(
     world, monkeypatch
 ):
@@ -549,6 +548,7 @@ def test_a_failed_refresh_sends_what_another_request_saved_meanwhile(
     assert world.state.shown == widget.fingerprint(user_id, content)
 
 
+@pytest.mark.parametrize("before", [storage.State(), storage.State("user-0")])
 def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch, before):
     monkeypatch.setattr(storage, "load_state", lambda: replace(before, shown="old"))
     ask()
