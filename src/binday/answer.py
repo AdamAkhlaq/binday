@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from .config import Config
 from .council import Collection
-from .council_calendar import Calendar
+from .council_calendar import LONGEST_MOVE, Calendar
 from .schedule import CollectionDay, next_collection
 from .state import State
 
@@ -42,12 +42,16 @@ def known_dates(config: Config, state: State, on: date) -> dict[str, date | None
     A bin in the settings counts even if the council gave no dates for it at all.
     """
     saved = {**dict.fromkeys(config.bin_names), **state.next_dates(on)}
-    if not _calendar_answers(config, state, on):
+    if config.calendar is None or not _calendar_answers(config, state, on):
         return saved
+    # A saved date the calendar covers but doesn't give is the usual date of a
+    # collection that moved earlier and has already gone.
+    until = config.calendar.until
+    later = {name: day if day and day > until else None for name, day in saved.items()}
     published: dict[str, date] = {}
     for item in calendar_collections(config, on):
         published.setdefault(item.council_name, item.date)
-    return {**saved, **published}
+    return {**later, **published}
 
 
 def calendar_collections(config: Config, on: date) -> list[Collection]:
@@ -81,15 +85,29 @@ def _disagreements(calendar: Calendar, state: State) -> list[str]:
     names = state.active_bins() - calendar.bins
     for name in calendar.bins:
         days = {item.date for item in state.collections if item.council_name == name}
-        # The council gives each bin's last and next dates, so there are no others
-        # between them, or between either of them and the lookup.
-        covered = calendar.between(
-            min(state.fetched_on, *days), max(state.fetched_on, *days)
-        )
-        expected = {day for day, bin_name in covered if bin_name == name}
-        unexpected = {day for day in days if day <= calendar.until} - expected
-        # The council may take a day to count a collection as the last one.
-        just_gone = {state.fetched_on, state.fetched_on - timedelta(days=1)}
-        if not days or unexpected or expected - days - just_gone:
+        if not days or not _agrees(calendar, name, days, state.fetched_on):
             names.add(name)
     return sorted(names)
+
+
+def _agrees(calendar: Calendar, name: str, days: set[date], fetched_on: date) -> bool:
+    """Whether a bin's saved dates fit the calendar's.
+
+    The council's website may not have moved a collection yet, so either its usual
+    date or its new one will do.
+    """
+    first, last = min(fetched_on, *days), max(fetched_on, *days)
+    # A collection can have its usual date in this range and its new one outside it.
+    collections = calendar.dates_for(name, first - LONGEST_MOVE, last + LONGEST_MOVE)
+    possible = {day for dates in collections for day in dates}
+    if any(day <= calendar.until and day not in possible for day in days):
+        return False
+    # The council gives each bin's last and next dates, so there are no others
+    # between them, or between either of them and the lookup. It may take a day to
+    # count a collection as the last one.
+    accounted_for = days | {fetched_on, fetched_on - timedelta(days=1)}
+    return all(
+        accounted_for & {usual_day, day}
+        for usual_day, day in collections
+        if first <= day <= last
+    )

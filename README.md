@@ -43,7 +43,7 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 **It falls back to the council's published calendar.** My council also publishes a calendar for the year, which I can copy into `.env`. binday uses it only when the saved dates can't give a whole answer. It's still the council's information, not a guess, and three rules keep it honest:
 
-- The website's dates win. If the two disagree, the difference is logged, and binday won't carry on with a calendar that didn't match the last dates from the website. It waits for new ones.
+- The website's dates win. If the two disagree, the difference is logged, and binday won't carry on with a calendar that didn't match the last dates from the website. It waits for new ones. The website may still show the usual date of a collection that the calendar says has moved, and that counts as a match.
 - A calendar with settings or bins missing is refused, because it would give half an answer.
 - The calendar has a last date, and isn't used after it. Christmas collections move, and the usual pattern would be wrong until the council publishes the next set of changes.
 

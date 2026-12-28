@@ -60,22 +60,39 @@ class Calendar:
 
     def between(self, first: date, last: date) -> list[tuple[date, str]]:
         """Every collection from first to last, as dates and the council's names."""
+        # A set, because a collection can move onto another with the same bins.
+        return sorted(
+            {
+                (day, name)
+                for usual_day, day in self._days(first, last)
+                for name in self._bins_for(usual_day)
+            }
+        )
+
+    def dates_for(self, name: str, first: date, last: date) -> list[tuple[date, date]]:
+        """One bin's collections from first to last, each as its usual and real dates.
+
+        They're the same unless the collection moves.
+        """
+        return [
+            (usual_day, day)
+            for usual_day, day in self._days(first, last)
+            if name in self._bins_for(usual_day)
+        ]
+
+    def _days(self, first: date, last: date) -> list[tuple[date, date]]:
         last = min(last, self.until)
         # Collections from just outside these dates can move into them.
         start = first - LONGEST_MOVE
         start += timedelta(days=(self.weekday - start.weekday()) % 7)
         weeks = (last + LONGEST_MOVE - start) // WEEK
         usual_days = [start + WEEK * week for week in range(weeks + 1)]
-        # A set, because a collection can move onto another with the same bins.
-        return sorted(
-            {
-                (day, name)
-                for usual_day in usual_days
-                for day in [self.moved.get(usual_day, usual_day)]
-                if first <= day <= last
-                for name in self._bins_for(usual_day)
-            }
-        )
+        return [
+            (usual_day, day)
+            for usual_day in usual_days
+            for day in [self.moved.get(usual_day, usual_day)]
+            if first <= day <= last
+        ]
 
     def _bins_for(self, usual_day: date) -> list[str]:
         """A moved collection keeps its usual week's bins, so this isn't given the
