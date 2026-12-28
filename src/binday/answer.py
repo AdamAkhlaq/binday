@@ -40,6 +40,23 @@ def known_collection(config: Config, state: State, on: date) -> CollectionDay | 
     return published
 
 
+def known_dates(config: Config, state: State, on: date) -> dict[str, date | None]:
+    """Each bin's next date, or None if it isn't known.
+
+    A bin in the settings counts even if the council gave no dates for it at all. The
+    calendar fills the gaps on the same terms as in known_collection, so the two agree.
+    """
+    saved = {**dict.fromkeys(config.bin_names), **state.next_dates(on)}
+    if config.calendar is None or _disagreements(config.calendar, state):
+        return saved
+    published: dict[str, date] = {}
+    for item in calendar_collections(config, on):
+        published.setdefault(item.council_name, item.date)
+    return {
+        name: saved.get(name) or published.get(name) for name in {**saved, **published}
+    }
+
+
 def calendar_collections(config: Config, on: date) -> list[Collection]:
     """What the council's calendar says for the next few weeks, for every bin."""
     if config.calendar is None:

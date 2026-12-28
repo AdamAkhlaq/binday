@@ -46,6 +46,15 @@ class State:
             return False
         return all(max(days) >= on for days in self.recent_dates().values())
 
+    def next_dates(self, on: date) -> dict[str, date | None]:
+        """Each bin's next date by the council's name for it, or None if not known."""
+        names = sorted({item.council_name for item in self.collections})
+        due = [item for item in self.collections if item.date >= on]
+        return {
+            name: min((i.date for i in due if i.council_name == name), default=None)
+            for name in names
+        }
+
     def recent_dates(self) -> dict[str, set[date]]:
         """Every bin's dates since a cycle before the lookup, so not suspended bins."""
         dates: dict[str, set[date]] = {}

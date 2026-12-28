@@ -4,11 +4,14 @@ import os
 from pathlib import Path
 
 from . import council, sample, storage, widget
-from .answer import known_collection
+from .answer import known_collection, known_dates
 from .config import Config
-from .schedule import display_data, speech, today
+from .schedule import bin_list, bin_speech, display_data, names_a_bin, speech, today
 
-HELP = "Ask me when the next bin day is, and I'll tell you which bins to put out."
+HELP = (
+    "Ask me when the next bin day is, and I'll tell you which bins to put out. "
+    "You can also ask about one bin, such as when the green bin goes out."
+)
 UNAVAILABLE = "Sorry, I couldn't reach the council's website. Please try again later."
 APL = "Alexa.Presentation.APL"
 # Alexa gives up on a skill after 8 seconds, so a live lookup has to be quick.
@@ -68,7 +71,7 @@ def handle_alexa(event: dict) -> dict:
         case "LaunchRequest" | "Alexa.Presentation.APL.UserEvent":
             return show_schedule(system)
         case "IntentRequest":
-            return handle_intent(request["intent"]["name"], system)
+            return handle_intent(request["intent"], system)
         case "Alexa.DataStore.PackageManager.UsagesInstalled":
             load_schedule(system)
         case "SessionEndedRequest" | "Alexa.DataStore.PackageManager.UsagesRemoved":
@@ -78,17 +81,20 @@ def handle_alexa(event: dict) -> dict:
     return {"version": "1.0", "response": {}}
 
 
-def handle_intent(name: str, system: dict) -> dict:
-    match name:
+def handle_intent(intent: dict, system: dict) -> dict:
+    match intent["name"]:
         case "NextCollectionIntent":
             return show_schedule(system)
+        case "BinCollectionIntent":
+            slot = intent.get("slots", {}).get("bin", {})
+            return show_schedule(system, slot.get("value", ""))
         case "AMAZON.StopIntent" | "AMAZON.CancelIntent" | "AMAZON.NavigateHomeIntent":
             return respond(end=True)
         case _:
             return respond(HELP, reprompt="When is the next bin day?")
 
 
-def show_schedule(system: dict) -> dict:
+def show_schedule(system: dict, asked_about: str = "") -> dict:
     loaded = load_schedule(system)
     if loaded is None:
         return respond(UNAVAILABLE, end=True)
@@ -96,7 +102,11 @@ def show_schedule(system: dict) -> dict:
     config, state = loaded
     on = today()
     day = known_collection(config, state, on)
-    text = speech(day, config.bin_names, on)
+    dates = known_dates(config, state, on)
+    if names_a_bin(asked_about):
+        text = bin_speech(asked_about, dates, config.bin_names, on)
+    else:
+        text = speech(day, config.bin_names, on)
     if APL not in system["device"].get("supportedInterfaces", {}):
         return respond(text, end=True)
     return respond(
@@ -106,7 +116,12 @@ def show_schedule(system: dict) -> dict:
                 "type": f"{APL}.RenderDocument",
                 "token": "schedule",
                 "document": FULLSCREEN,
-                "datasources": {"schedule": display_data(day, config.bin_names)},
+                "datasources": {
+                    "schedule": {
+                        **display_data(day, config.bin_names),
+                        "bins": bin_list(dates, day, config.bin_names),
+                    }
+                },
             }
         ],
     )

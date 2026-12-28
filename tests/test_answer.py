@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from conftest import BLUE, CALENDAR, GREEN, GREY, RED
 
-from binday.answer import calendar_collections, known_collection
+from binday.answer import calendar_collections, known_collection, known_dates
 from binday.council import Collection
 from binday.council_calendar import Calendar
 from binday.schedule import CollectionDay
@@ -150,6 +150,28 @@ def test_saved_dates_after_the_calendar_ends_do_not_count_against_it(config):
 def test_the_calendar_looks_far_enough_ahead_for_every_bin(config, days):
     collections = calendar_collections(config, MONDAY + timedelta(days=days))
     assert {item.council_name for item in collections} == {*BLUE_WEEK, *RED_WEEK}
+
+
+def test_the_calendar_fills_in_only_the_bins_without_a_saved_date(config):
+    state = saved(MONDAY, {THURSDAY: BLUE_WEEK, NEXT_THURSDAY: [RED]})
+    friday = THURSDAY + timedelta(days=1)
+    assert known_dates(config, state, friday) == {
+        GREEN: NEXT_THURSDAY,
+        BLUE: date(2027, 3, 18),
+        RED: NEXT_THURSDAY,
+        GREY: NEXT_THURSDAY,
+    }
+
+
+def test_a_calendar_that_does_not_match_gives_no_bin_a_date(config):
+    state = saved(MONDAY, {THURSDAY: RED_WEEK, NEXT_THURSDAY: [BLUE]})
+    friday = THURSDAY + timedelta(days=1)
+    assert known_dates(config, state, friday) == {
+        GREEN: None,
+        BLUE: NEXT_THURSDAY,
+        RED: None,
+        GREY: None,
+    }
 
 
 def test_the_calendar_gives_every_bin_its_next_dates(config):
