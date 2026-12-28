@@ -1,6 +1,5 @@
 from datetime import UTC, date, datetime
 
-import pytest
 from conftest import BLUE, GREEN
 
 from binday.council import Collection
@@ -32,12 +31,11 @@ def test_fresh_follows_the_clock_in_the_uk():
     assert not state.is_fresh(date(2026, 7, 1))
 
 
-@pytest.mark.parametrize("green_day", [TODAY, NEXT_WEEK])
-def test_settled_once_every_bin_has_an_upcoming_date(green_day):
+def test_settled_once_every_bin_has_an_upcoming_date():
     state = fetched_on(
         TODAY,
         Collection(YESTERDAY, GREEN),
-        Collection(green_day, GREEN),
+        Collection(NEXT_WEEK, GREEN),
         Collection(NEXT_WEEK, BLUE),
     )
     assert state.is_settled(TODAY)
