@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from conftest import BLUE, GREEN
+from conftest import BLUE, GREEN, GREY, RED
 
 from binday import skill, storage, widget
 from binday.council import Collection, CouncilError
@@ -14,6 +14,24 @@ COLLECTIONS = [
     Collection(date(2026, 12, 28), GREEN),
     Collection(date(2027, 1, 4), BLUE),
 ]
+COLLECTION_DAY = date(2026, 12, 28)
+NEXT_COLLECTION_DAY = date(2027, 1, 4)
+# What the council says once it has moved every bin on, late on collection day.
+ROLLED_OVER = [
+    Collection(date(2026, 12, 21), BLUE),
+    Collection(COLLECTION_DAY, GREEN),
+    Collection(COLLECTION_DAY, GREY),
+    Collection(COLLECTION_DAY, RED),
+    Collection(NEXT_COLLECTION_DAY, BLUE),
+    Collection(NEXT_COLLECTION_DAY, GREEN),
+    Collection(NEXT_COLLECTION_DAY, GREY),
+    Collection(date(2027, 1, 11), RED),
+]
+# The green bin went on the 28th, and the council hasn't said when it goes next.
+GREEN_NOT_PUBLISHED = [
+    item for item in ROLLED_OVER if item != Collection(NEXT_COLLECTION_DAY, GREEN)
+]
+SUSPENDED = Collection(date(2026, 11, 30), GREEN)
 SKILL_PACKAGE = Path(__file__).parents[1] / "skill-package"
 
 
@@ -22,7 +40,9 @@ def world(monkeypatch, config):
     """An in-memory AWS, council and Echo that records what the skill does."""
 
     class World:
+        today = TODAY
         state = storage.State()
+        published = COLLECTIONS
         lookups = 0
         council_down = False
         widget_down = False
@@ -30,11 +50,16 @@ def world(monkeypatch, config):
     world = World()
     world.pushed = []
 
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _tz=None):
+            return noon(world.today)
+
     def fetch(_config, _timeout=10):
         world.lookups += 1
         if world.council_down:
             raise CouncilError("down")
-        return COLLECTIONS
+        return world.published
 
     def push(_config, user_id, content):
         if world.widget_down:
@@ -48,7 +73,8 @@ def world(monkeypatch, config):
     monkeypatch.setattr(storage, "save_state", lambda s: setattr(world, "state", s))
     monkeypatch.setattr(skill.council, "fetch_collections", fetch)
     monkeypatch.setattr(skill.widget, "push", push)
-    monkeypatch.setattr(skill, "today", lambda: TODAY)
+    monkeypatch.setattr(skill, "today", lambda: world.today)
+    monkeypatch.setattr(storage, "datetime", Clock)
     return world
 
 
@@ -66,9 +92,22 @@ def event(request, *, skill_id=SKILL_ID, screen=True):
     }
 
 
-def saved_on(day):
-    noon = datetime(day.year, day.month, day.day, 12, tzinfo=UTC)
-    return storage.State("user-1", noon, tuple(COLLECTIONS))
+def noon(day):
+    return datetime(day.year, day.month, day.day, 12, tzinfo=UTC)
+
+
+def saved_on(day, collections=COLLECTIONS):
+    return storage.State("user-1", noon(day), tuple(collections))
+
+
+def ask():
+    return skill.handler(event({"type": "LaunchRequest"}))["response"]
+
+
+def shown(content):
+    """The date and bins in something sent to the widget."""
+    collection = content["collection"]
+    return collection["date"], [item["name"] for item in collection["bins"]]
 
 
 def intent(name):
@@ -118,14 +157,74 @@ def test_uses_old_dates_when_the_council_is_down(world):
     assert "green bin" in response["outputSpeech"]["text"]
 
 
-def test_never_shows_a_partial_collection_when_the_council_is_down(world, monkeypatch):
+def test_never_shows_a_partial_collection_when_the_council_is_down(world):
     world.council_down = True
     world.state = saved_on(TODAY)
     # The green bin went on the 28th, so its date after that is unknown.
-    monkeypatch.setattr(skill, "today", lambda: date(2026, 12, 29))
+    world.today = date(2026, 12, 29)
     response = skill.handler(event({"type": "LaunchRequest"}))["response"]
     assert response["outputSpeech"]["text"] == skill.UNAVAILABLE
     assert world.pushed == []
+
+
+@pytest.mark.parametrize("days", range(1, 8))
+def test_an_outage_after_collection_day_goes_unnoticed_for_a_week(world, days):
+    world.council_down = True
+    world.state = saved_on(COLLECTION_DAY, ROLLED_OVER)
+    world.today = COLLECTION_DAY + timedelta(days=days)
+    text = ask()["outputSpeech"]["text"]
+    assert "green bin, blue bin and black bin" in text
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    assert [shown(content) for _, content in world.pushed] == [
+        ("4 January", ["Green Bin", "Blue Bin", "Black Bin"])
+    ] * 2
+
+
+def test_an_outage_shows_once_the_next_collection_has_passed(world):
+    world.council_down = True
+    world.state = saved_on(COLLECTION_DAY, ROLLED_OVER)
+    world.today = NEXT_COLLECTION_DAY + timedelta(days=1)
+    assert ask()["outputSpeech"]["text"] == skill.UNAVAILABLE
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    assert world.pushed == []
+
+
+def test_waits_when_the_council_has_not_published_every_bin(world):
+    world.state = storage.State("user-1", None, ())
+    world.published = GREEN_NOT_PUBLISHED
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    skill.handler({"task": "refresh"})
+    text = ask()["outputSpeech"]["text"]
+    assert text == "The council hasn't published your next bin collection yet."
+    assert [content for _, content in world.pushed] == [{"collection": {}}] * 2
+
+
+def test_a_suspended_bin_does_not_hold_up_the_others(world):
+    world.state = storage.State("user-1", None, ())
+    world.published = [SUSPENDED, *GREEN_NOT_PUBLISHED[4:]]
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    skill.handler({"task": "refresh"})
+    world.council_down = True
+    world.today = NEXT_COLLECTION_DAY
+    assert "blue bin" in ask()["outputSpeech"]["text"]
+    assert [shown(content) for _, content in world.pushed] == [
+        ("4 January", ["Blue Bin", "Black Bin"])
+    ] * 2
+
+
+@pytest.mark.parametrize(("days_ago", "complete"), [(14, False), (15, True)])
+def test_a_bin_is_suspended_after_a_fortnight_without_a_new_date(days_ago, complete):
+    last = Collection(COLLECTION_DAY - timedelta(days=days_ago), GREEN)
+    state = saved_on(COLLECTION_DAY, [last, Collection(NEXT_COLLECTION_DAY, BLUE)])
+    assert state.is_complete(COLLECTION_DAY) is complete
+
+
+def test_a_bin_does_not_become_suspended_during_an_outage():
+    state = saved_on(COLLECTION_DAY, GREEN_NOT_PUBLISHED)
+    assert state.is_complete(COLLECTION_DAY)
+    assert not state.is_complete(COLLECTION_DAY + timedelta(days=30))
 
 
 def test_apologises_when_there_is_nothing_to_show(world):
@@ -163,13 +262,44 @@ def test_scheduled_refresh_asks_the_council_once_a_day(world):
 
 
 def test_scheduled_refresh_asks_again_until_every_bin_has_a_new_date(
-    world, monkeypatch
+    world,
 ):
     # The green bin went yesterday, and the council hasn't published its next date.
-    monkeypatch.setattr(skill, "today", lambda: date(2026, 12, 29))
+    world.today = date(2026, 12, 29)
     world.state = saved_on(date(2026, 12, 29))
     skill.handler({"task": "refresh"})
     assert world.lookups == 1
+
+
+def test_scheduled_refresh_asks_again_on_collection_day_until_the_dates_roll_over(
+    world,
+):
+    world.today = COLLECTION_DAY
+    world.state = saved_on(COLLECTION_DAY)
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 1
+    world.published = ROLLED_OVER
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 2
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 2
+    assert world.state.collections == tuple(ROLLED_OVER)
+    assert {shown(content)[0] for _, content in world.pushed} == {"28 December"}
+
+
+def test_scheduled_refresh_does_not_keep_asking_about_a_suspended_bin(world):
+    world.state = saved_on(TODAY, [SUSPENDED, *COLLECTIONS[1:]])
+    skill.handler({"task": "refresh"})
+    assert world.lookups == 0
+
+
+def test_an_outage_later_on_collection_day_still_updates_the_widget(world):
+    world.council_down = True
+    world.today = COLLECTION_DAY
+    world.state = saved_on(COLLECTION_DAY)
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    assert [shown(content)[0] for _, content in world.pushed] == ["28 December"]
 
 
 def test_scheduled_refresh_fails_loudly_so_aws_retries(world):

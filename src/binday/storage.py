@@ -1,7 +1,7 @@
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 
 import boto3
@@ -11,6 +11,9 @@ from .council import Collection
 from .schedule import TIMEZONE
 
 STATE_PARAMETER = "/binday/state"
+# Every bin goes at least once a fortnight, so one that has gone longer than this
+# without a new date is suspended, like a garden bin over winter, not just late.
+LONGEST_CYCLE = timedelta(days=14)
 
 
 @dataclass(frozen=True)
@@ -27,23 +30,25 @@ class State:
         return self.fetched_on == on
 
     def is_settled(self, on: date) -> bool:
-        """Whether today's lookup worked and gave every bin an upcoming date.
+        """Whether today's lookup worked and will still be complete tomorrow.
 
-        The council can be slow to publish a bin's next date after a collection.
+        On collection day that means asking again until the dates have rolled over,
+        so that an outage straight afterwards doesn't matter.
         """
-        bins = {item.council_name for item in self.collections}
-        upcoming = {item.council_name for item in self.collections if item.date >= on}
-        return self.is_fresh(on) and bins == upcoming
+        return self.is_fresh(on) and self.is_complete(on + timedelta(days=1))
 
     def is_complete(self, on: date) -> bool:
-        """Whether every bin's next date is still known.
+        """Whether every bin's next date is known, leaving out suspended bins.
 
-        The council gives only each bin's next date, so once one has passed, that
-        bin would be missing from the following collection.
+        A bin whose latest date has passed would be missing from the following
+        collection. Whether it's suspended is judged as of the lookup, so a bin
+        can't start to look suspended just because the council is down.
         """
-        return self.fetched_on is not None and not any(
-            self.fetched_on <= item.date < on for item in self.collections
-        )
+        if self.fetched_on is None:
+            return False
+        latest = {item.council_name: item.date for item in sorted(self.collections)}
+        overdue_since = self.fetched_on - LONGEST_CYCLE
+        return not any(overdue_since <= day < on for day in latest.values())
 
     def with_collections(self, collections: Iterable[Collection]) -> State:
         return State(self.user_id, datetime.now(UTC), tuple(collections))
