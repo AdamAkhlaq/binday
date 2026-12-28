@@ -43,7 +43,22 @@ class Config:
             raise ConfigError(f"Missing settings: {', '.join(missing)}")
         return cls(
             **{key.lower(): values[key] for key in REQUIRED},
-            bin_names=json.loads(values.get("BIN_NAMES") or "{}"),
+            bin_names=_parse_bin_names(values.get("BIN_NAMES") or "{}"),
             alexa_client_id=values.get("ALEXA_CLIENT_ID") or "",
             alexa_client_secret=values.get("ALEXA_CLIENT_SECRET") or "",
         )
+
+
+def _parse_bin_names(text: str) -> dict[str, str]:
+    try:
+        names = json.loads(text)
+    except json.JSONDecodeError:
+        names = None
+    if not isinstance(names, dict) or not all(
+        isinstance(name, str) for name in names.values()
+    ):
+        raise ConfigError(
+            "BIN_NAMES must be JSON that pairs names with names, like "
+            """BIN_NAMES='{"Council bin name": "Friendly name"}'"""
+        )
+    return names

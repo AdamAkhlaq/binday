@@ -76,8 +76,12 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy && uv run cfn-lint template.yaml access.yaml
 ```
 
+To update AWS and Alexa after a change, see [Making changes](docs/setup.md#making-changes).
+
 | Path | What it is |
 |---|---|
+| `src/binday/cli.py` | The `binday` commands |
+| `src/binday/deployment.py` | Runs the AWS, SAM and Alexa tools for `binday deploy` |
 | `src/binday/council.py` | Looks up collections on the council's website |
 | `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |

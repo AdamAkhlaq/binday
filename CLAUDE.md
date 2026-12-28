@@ -14,14 +14,14 @@ uv run --no-sync cfn-lint template.yaml access.yaml
 
 CI runs all of these, and they must pass. No test touches AWS, the council or an Echo, and new ones shouldn't either.
 
-`uv run binday` makes a real request to the council and needs a filled-in `.env`. Don't deploy, or run `sync-config`, unless you're asked to.
+`uv run binday` makes a real request to the council and needs a filled-in `.env`. Don't deploy, or run `binday deploy` or `sync-config`, unless you're asked to.
 
 ## Layout
 
 The README has a table of the main files. What it doesn't say:
 
 - `skill.py` is the Lambda entry point and `cli.py` is the terminal command. Only `cli.py` uses `python-dotenv`, which isn't installed on Lambda.
-- `src/requirements.txt` is what Lambda installs. A new runtime dependency goes there and in `pyproject.toml`. `boto3` comes with Lambda, so it's only a dev dependency.
+- `src/requirements.txt` is what Lambda installs, at the versions in `uv.lock`. A new or updated runtime dependency has to change in both. A test checks this. `boto3` comes with Lambda, so it's only a dev dependency.
 - The widget (`skill-package/dataStorePackages/binday/documents/document.json`) and the full-screen version (`src/binday/fullscreen.json`) must have identical `graphics`. A test checks this.
 - `binday package` copies `skill-package/` to `build/` and adds the Lambda address. Edit the original, never the copy.
 - After changing the widget, increase `version` in its `manifest.json`.

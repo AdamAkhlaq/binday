@@ -1,1 +1,2 @@
-tzdata>=2025.1
+# What `sam build` installs on AWS. A test checks that it matches uv.lock.
+tzdata==2026.6

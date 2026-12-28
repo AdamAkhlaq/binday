@@ -12,10 +12,23 @@ from dotenv import dotenv_values, find_dotenv
 from . import documents, recording, sample_command
 from .config import CONFIG_PARAMETER, OPTIONAL, REQUIRED, Config, ConfigError
 from .council import CouncilError, fetch_collections
+from .deployment import (
+    PROFILE,
+    CommandError,
+    build_function,
+    check_alexa_settings,
+    deploy_function,
+    function_arn,
+    linked_skill_id,
+    run,
+    upload_skill,
+)
 from .schedule import next_collection, today
 
-# Never the default profile, which may belong to another AWS account.
-PROFILE = "binday"
+NO_ENV_FILE = (
+    "There is no .env file in this folder. "
+    "Copy .env.example to .env and fill it in, as described in docs/setup.md"
+)
 
 
 def main() -> None:
@@ -38,11 +51,18 @@ def main() -> None:
     commands.add_parser(
         "sync-config", help="copy the settings in .env to AWS, encrypted"
     ).set_defaults(run=sync_config)
+    commands.add_parser(
+        "deploy", help="update everything on AWS and Alexa, after the first setup"
+    ).set_defaults(run=deploy)
     options = vars(parser.parse_args())
-    run = options.pop("run")
+    command = options.pop("run")
+    env_file = find_dotenv(usecwd=True)
     try:
-        run(dotenv_values(find_dotenv(usecwd=True)), **options)
-    except (ConfigError, CouncilError) as error:
+        command(dotenv_values(env_file), **options)
+    except ConfigError as error:
+        settings = options.get("settings") or env_file
+        sys.exit(f"{error}. Fix this in {settings}" if settings else NO_ENV_FILE)
+    except (CommandError, CouncilError) as error:
         sys.exit(str(error))
 
 
@@ -84,16 +104,25 @@ def sync_config(env: dict[str, str | None]) -> None:
     Config.from_mapping(env)
     values = {key: env[key] for key in (*REQUIRED, *OPTIONAL) if env.get(key)}
     # Passed through stdin so that the secrets never appear in the process list.
-    subprocess.run(
-        [
-            *("aws", "ssm", "put-parameter", "--profile", PROFILE, "--overwrite"),
-            *("--name", CONFIG_PARAMETER),
-            *("--type", "SecureString"),
-            *("--value", "file:///dev/stdin"),
-        ],
+    run(
+        *("aws", "ssm", "put-parameter", "--profile", PROFILE, "--overwrite"),
+        *("--name", CONFIG_PARAMETER),
+        *("--type", "SecureString"),
+        *("--value", "file:///dev/stdin"),
         input=json.dumps(values),
-        text=True,
-        check=True,
         stdout=subprocess.DEVNULL,
     )
     print(f"Saved your settings to {CONFIG_PARAMETER}")
+
+
+def deploy(env: dict[str, str | None]) -> None:
+    Config.from_mapping(env)
+    check_alexa_settings(env)
+    skill_id = linked_skill_id(env)
+    # Built first, so that a failed build leaves everything on AWS as it was.
+    build_function()
+    sync_config(env)
+    deploy_function(skill_id)
+    package(env | {"LAMBDA_ARN": function_arn()})
+    upload_skill()
+    print("Deployed binday to AWS and Alexa")
