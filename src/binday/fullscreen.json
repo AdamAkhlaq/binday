@@ -28,6 +28,16 @@
           "name": "lid",
           "type": "color",
           "default": "#8E979D"
+        },
+        {
+          "name": "body",
+          "type": "color",
+          "default": "#465259"
+        },
+        {
+          "name": "ribs",
+          "type": "color",
+          "default": "#5B6971"
         }
       ],
       "items": [
@@ -38,12 +48,12 @@
         },
         {
           "type": "path",
-          "fill": "#465259",
+          "fill": "${body}",
           "pathData": "M15,36 L85,36 L78,126 Q77.5,132 72,132 L28,132 Q22.5,132 22,126 Z"
         },
         {
           "type": "path",
-          "stroke": "#5B6971",
+          "stroke": "${ribs}",
           "strokeWidth": 4,
           "strokeLineCap": "round",
           "pathData": "M36,54 L39,114 M50,54 L50,114 M64,54 L61,114"
@@ -204,7 +214,9 @@
                         "width": "100%",
                         "height": "${binHeight}",
                         "scale": "best-fit",
-                        "lid": "${data.lid}"
+                        "lid": "${data.lid ? data.lid : '#8E979D'}",
+                        "body": "${data.lid == '#2E9E4F' ? '#1F7A3A' : '#465259'}",
+                        "ribs": "${data.lid == '#2E9E4F' ? '#3B9A58' : '#5B6971'}"
                       },
                       {
                         "type": "Text",
