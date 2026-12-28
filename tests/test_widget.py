@@ -1,6 +1,7 @@
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from http.client import IncompleteRead
 from urllib.parse import parse_qs
 
 import pytest
@@ -43,9 +44,10 @@ def test_push_reports_when_no_device_has_the_widget(config, requests):
     assert not widget.push(config, "user-1", {})
 
 
-def test_push_wraps_network_errors(config, monkeypatch):
+@pytest.mark.parametrize("error", [TimeoutError(), IncompleteRead(b"")])
+def test_push_wraps_network_errors(config, monkeypatch, error):
     def fail(*_args, **_kwargs):
-        raise TimeoutError
+        raise error
 
     monkeypatch.setattr(widget, "urlopen", fail)
     with pytest.raises(widget.WidgetError):

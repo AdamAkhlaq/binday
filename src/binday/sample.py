@@ -28,9 +28,10 @@ def show(days: int, bins: list[str]) -> None:
 def clear() -> None:
     """Put the saved dates back, without needing the council's website."""
     config, state = storage.load_config(), storage.load_state()
-    # Counting from the last lookup gives what the widget had before the sample,
-    # even if that has passed and the bins after it aren't known yet.
-    day = next_collection(state.collections, state.fetched_on)
+    on = today()
+    # The same rule as a scheduled update, so this gives what the widget had before
+    # the sample and never a half answer.
+    day = next_collection(state.collections, on) if state.is_complete(on) else None
     _push(config, state, display_data(day, config.bin_names))
 
 

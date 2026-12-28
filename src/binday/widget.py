@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -37,7 +38,7 @@ def push(
             ).encode(),
             {"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         )
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, HTTPException, ValueError, KeyError) as error:
         raise WidgetError(f"The widget update failed: {error}") from error
 
     outcomes = [result["type"] for result in response.get("results", [])]

@@ -65,11 +65,28 @@ def test_puts_the_saved_dates_back_without_the_council(echo):
 
 def test_never_puts_back_a_partial_collection(echo, monkeypatch):
     # The green bin went on the 28th, so its date after that is unknown. The widget
-    # shows a passed collection as "Waiting for new dates".
+    # shows an empty collection as "Waiting for new dates".
     monkeypatch.setattr(sample, "today", lambda: date(2026, 12, 29))
     skill.handler({"task": "clear-sample"})
+    assert echo.pushed == [("user-1", {})]
+
+
+def test_puts_back_the_collection_after_one_that_has_passed(echo, monkeypatch):
+    # Saved on collection day, after the council had moved the green bin on.
+    echo.state = storage.State(
+        "user-1",
+        datetime(2026, 12, 28, 12, tzinfo=UTC),
+        (
+            Collection(date(2026, 12, 28), GREEN),
+            Collection(date(2027, 1, 4), GREEN),
+            Collection(date(2027, 1, 4), BLUE),
+        ),
+    )
+    monkeypatch.setattr(sample, "today", lambda: date(2026, 12, 30))
+    skill.handler({"task": "clear-sample"})
     [(_, collection)] = echo.pushed
-    assert collection["date"] == "28 December"
+    assert collection["date"] == "4 January"
+    assert [item["name"] for item in collection["bins"]] == ["Green Bin", "Blue Bin"]
 
 
 def test_puts_back_an_empty_widget_when_nothing_is_saved(echo):
