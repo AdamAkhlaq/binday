@@ -460,8 +460,9 @@ def test_scheduled_refresh_keeps_an_echo_linked_meanwhile(
     assert world.state.collections == tuple(COLLECTIONS)
 
 
-def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch):
-    monkeypatch.setattr(storage, "load_state", lambda: storage.State())
+@pytest.mark.parametrize("before", [storage.State(), storage.State("user-0")])
+def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch, before):
+    monkeypatch.setattr(storage, "load_state", lambda: replace(before, shown="old"))
     ask()
     assert world.state.user_id == "user-1"
     assert world.state.collections == tuple(COLLECTIONS)
@@ -613,6 +614,14 @@ def test_unexpected_errors_outside_a_conversation_fail_loudly(
     monkeypatch.setattr(storage, "load_state", broken)
     with pytest.raises(RuntimeError, match="Parameter Store is broken"):
         skill.handler(request_event)
+
+
+def test_scheduled_refresh_updates_the_widget_even_if_saving_fails(world, monkeypatch):
+    world.state = replace(saved_on(TODAY), shown="an older update")
+    monkeypatch.setattr(storage, "save_state", broken)
+    with pytest.raises(RuntimeError, match="Parameter Store is broken"):
+        skill.handler({"task": "refresh"})
+    assert len(world.pushed) == 1
 
 
 def test_scheduled_refresh_is_not_held_to_the_time_limit(world, monkeypatch):

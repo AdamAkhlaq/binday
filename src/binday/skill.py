@@ -70,7 +70,13 @@ def refresh() -> None:
     push(config, state)
 
 
-def push(config: Config, state: storage.State, budget: Budget | None = None) -> None:
+def push(
+    config: Config,
+    state: storage.State,
+    budget: Budget | None = None,
+    *,
+    linking: bool = False,
+) -> None:
     if not state.user_id:
         log.info("No Echo is linked yet, so there is no widget to update")
         return
@@ -79,12 +85,13 @@ def push(config: Config, state: storage.State, budget: Budget | None = None) -> 
     shown = widget.fingerprint(state.user_id, content)
     if state.shown not in (None, shown):
         # If the update's reply is lost, there's no telling what the widget has.
-        save(replace(state, shown=None), budget)
+        with optional("clear the record of the last widget update"):
+            save(replace(state, shown=None), budget, linking=linking)
     delivery = widget.push(config, state.user_id, content, budget=budget)
     if delivery is widget.Delivery.NOWHERE:
         log.warning("None of the user's devices have the widget installed")
     if delivery is widget.Delivery.EVERYWHERE and state.shown != shown:
-        save(replace(state, shown=shown), budget)
+        save(replace(state, shown=shown), budget, linking=linking)
 
 
 def save(
@@ -225,7 +232,7 @@ def load_schedule(
         return None
     if not is_widget_current(config, state):
         with optional("update the widget"):
-            push(config, state, budget)
+            push(config, state, budget, linking=True)
     return config, state
 
 
