@@ -51,7 +51,19 @@ class State:
             return False
         latest = {item.council_name: item.date for item in sorted(self.collections)}
         overdue_since = self.fetched_on - LONGEST_CYCLE
-        return not any(overdue_since <= day < on for day in latest.values())
+        return not any(
+            day is None and latest[name] >= overdue_since
+            for name, day in self.next_dates(on).items()
+        )
+
+    def next_dates(self, on: date) -> dict[str, date | None]:
+        """Each bin's next date by the council's name for it, or None if not known."""
+        names = sorted({item.council_name for item in self.collections})
+        due = [item for item in self.collections if item.date >= on]
+        return {
+            name: min((i.date for i in due if i.council_name == name), default=None)
+            for name in names
+        }
 
     def with_collections(self, collections: Iterable[Collection]) -> State:
         now = datetime.now(UTC)

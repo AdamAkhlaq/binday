@@ -11,9 +11,21 @@ from pathlib import Path
 from . import council, sample, storage, widget
 from .budget import Budget
 from .config import Config
-from .schedule import CollectionDay, display_data, next_collection, speech, today
+from .schedule import (
+    CollectionDay,
+    bin_list,
+    bin_speech,
+    display_data,
+    names_a_bin,
+    next_collection,
+    speech,
+    today,
+)
 
-HELP = "Ask me when the next bin day is, and I'll tell you which bins to put out."
+HELP = (
+    "Ask me when the next bin day is, and I'll tell you which bins to put out. "
+    "You can also ask about one bin, such as when the green bin goes out."
+)
 UNAVAILABLE = "Sorry, I couldn't reach the council's website. Please try again later."
 PROBLEM = "Sorry, something went wrong. Please try again later."
 APL = "Alexa.Presentation.APL"
@@ -104,6 +116,16 @@ def known_collection(state: storage.State, on: date) -> CollectionDay | None:
     return next_collection(state.collections, on) if state.is_complete(on) else None
 
 
+def known_dates(
+    config: Config, state: storage.State, on: date
+) -> dict[str, date | None]:
+    """Each bin's next date, or None if it isn't known.
+
+    A bin in the settings counts even if the council gave no dates for it at all.
+    """
+    return {**dict.fromkeys(config.bin_names), **state.next_dates(on)}
+
+
 def handle_alexa(event: dict) -> dict:
     system = event["context"]["System"]
     if system["application"]["applicationId"] != os.environ["SKILL_ID"]:
@@ -125,24 +147,27 @@ def handle_alexa(event: dict) -> dict:
 def answer(request: dict, system: dict) -> dict:
     try:
         if request["type"] == "IntentRequest":
-            return handle_intent(request["intent"]["name"], system)
+            return handle_intent(request["intent"], system)
         return show_schedule(system)
     except Exception:
         log.exception("Could not answer the request")
         return respond(PROBLEM, end=True)
 
 
-def handle_intent(name: str, system: dict) -> dict:
-    match name:
+def handle_intent(intent: dict, system: dict) -> dict:
+    match intent["name"]:
         case "NextCollectionIntent":
             return show_schedule(system)
+        case "BinCollectionIntent":
+            slot = intent.get("slots", {}).get("bin", {})
+            return show_schedule(system, slot.get("value", ""))
         case "AMAZON.StopIntent" | "AMAZON.CancelIntent" | "AMAZON.NavigateHomeIntent":
             return respond(end=True)
         case _:
             return respond(HELP, reprompt="When is the next bin day?")
 
 
-def show_schedule(system: dict) -> dict:
+def show_schedule(system: dict, asked_about: str = "") -> dict:
     loaded = load_schedule(system)
     if loaded is None:
         return respond(UNAVAILABLE, end=True)
@@ -150,7 +175,11 @@ def show_schedule(system: dict) -> dict:
     config, state = loaded
     on = today()
     day = known_collection(state, on)
-    text = speech(day, config.bin_names, on)
+    dates = known_dates(config, state, on)
+    if names_a_bin(asked_about):
+        text = bin_speech(asked_about, dates, config.bin_names, on)
+    else:
+        text = speech(day, config.bin_names, on)
     if APL not in system["device"].get("supportedInterfaces", {}):
         return respond(text, end=True)
     return respond(
@@ -160,7 +189,12 @@ def show_schedule(system: dict) -> dict:
                 "type": f"{APL}.RenderDocument",
                 "token": "schedule",
                 "document": FULLSCREEN,
-                "datasources": {"schedule": display_data(day, config.bin_names)},
+                "datasources": {
+                    "schedule": {
+                        **display_data(day, config.bin_names),
+                        "bins": bin_list(dates, day, config.bin_names),
+                    }
+                },
             }
         ],
     )

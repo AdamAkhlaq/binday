@@ -24,6 +24,8 @@ LID_COLOURS = {
     "white": "#F4F6F6",
 }
 DEFAULT_LID = LID_COLOURS["grey"]
+# Words that don't say which bin is meant. "s" is what's left of "bin's".
+FILLER = {"the", "my", "our", "your", "s", "next", "one", "bin", "bins", "wheelie"}
 
 
 @dataclass(frozen=True)
@@ -66,13 +68,32 @@ def display_data(day: CollectionDay | None, names: Mapping[str, str]) -> dict:
             "day": (day.date - EPOCH).days,
             "weekday": f"{day.date:%A}",
             "date": f"{day.date.day} {day.date:%B}",
-            "bins": [
-                {"name": name, "lid": lid_colour(name, council_name)}
-                for council_name in day.council_names
-                for name in [names.get(council_name, council_name)]
-            ],
+            "bins": [_bin(council_name, names) for council_name in day.council_names],
         }
     }
+
+
+def bin_list(
+    dates: Mapping[str, date | None],
+    day: CollectionDay | None,
+    names: Mapping[str, str],
+) -> list[dict]:
+    """Every bin for the full-screen view, soonest first and unknown dates last."""
+    return [
+        {
+            **_bin(council_name, names),
+            "date": f"{due:%a} {due.day} {due:%B}" if due else "Date not known",
+            "isNext": day is not None and due == day.date,
+        }
+        for council_name, due in sorted(
+            dates.items(), key=lambda item: (item[1] or date.max, item[0])
+        )
+    ]
+
+
+def _bin(council_name: str, names: Mapping[str, str]) -> dict:
+    name = names.get(council_name, council_name)
+    return {"name": name, "lid": lid_colour(name, council_name)}
 
 
 def speech(day: CollectionDay | None, names: Mapping[str, str], on: date) -> str:
@@ -88,8 +109,63 @@ def speech(day: CollectionDay | None, names: Mapping[str, str], on: date) -> str
     return f"{text} on {_full_date(day)}."
 
 
+def bin_speech(
+    said: str, dates: Mapping[str, date | None], names: Mapping[str, str], on: date
+) -> str:
+    """The answer to a question about one bin, given every bin's next date."""
+    found = find_bins(said, dates, names)
+    if not found:
+        known = _join([_spoken(council_name, names) for council_name in dates])
+        return f"I don't know that bin. I know about your {known}."
+    return " ".join(
+        _one_bin_speech(council_name, dates[council_name], names, on)
+        for council_name in found
+    )
+
+
+def names_a_bin(said: str) -> bool:
+    """Whether a question was about one bin, not just "the bins" or "the next bin"."""
+    return bool(_words(said) - FILLER)
+
+
+def find_bins(
+    said: str, council_names: Iterable[str], names: Mapping[str, str]
+) -> list[str]:
+    """The bins that fit what was said, by the council's names for them.
+
+    Every word has to fit, so asking about a bin you don't have never gets an answer
+    about another one. Your own names win over the council's, as with lid colours.
+    """
+    words = _words(said) - FILLER
+    # "Garden waste" should find a "Garden Bin", but "waste" might be all there is.
+    wanted = words - {"waste"} or words
+    yours = {name: _words(names.get(name, name)) for name in council_names}
+    either = {name: known | _words(name) for name, known in yours.items()}
+    return [name for name, known in yours.items() if wanted <= known] or [
+        name for name, known in either.items() if wanted <= known
+    ]
+
+
+def _words(text: str) -> set[str]:
+    words = re.findall(r"\w+", text.lower())
+    return {"grey" if word == "gray" else word for word in words}
+
+
+def _one_bin_speech(
+    council_name: str, due: date | None, names: Mapping[str, str], on: date
+) -> str:
+    if due is None:
+        name = _spoken(council_name, names)
+        return f"The council hasn't published the next date for your {name} yet."
+    return speech(CollectionDay(due, (council_name,)), names, on)
+
+
 def _bin_names(day: CollectionDay, names: Mapping[str, str]) -> str:
-    return _join([names.get(name, name).lower() for name in day.council_names])
+    return _join([_spoken(name, names) for name in day.council_names])
+
+
+def _spoken(council_name: str, names: Mapping[str, str]) -> str:
+    return names.get(council_name, council_name).lower()
 
 
 def _full_date(day: CollectionDay) -> str:

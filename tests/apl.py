@@ -5,7 +5,7 @@ import math
 import re
 
 TOKEN = re.compile(r"\d+(?:\.\d+)?|'[^']*'|\w+|[=<>!]=|&&|\|\||[^\s\w]")
-MATH = {"min": min, "floor": math.floor}
+MATH = {"min": min, "floor": math.floor, "ceil": math.ceil}
 
 
 def expressions(node) -> list[str]:
@@ -24,9 +24,17 @@ def visible_text(node: dict, context: dict) -> list[str]:
     if evaluate(node.get("display", "normal"), context) == "none":
         return []
     text = evaluate(node["text"], context) if "text" in node else None
-    children = [*node.get("items", []), *([node["item"]] if "item" in node else [])]
-    below = [line for child in children for line in visible_text(child, context)]
+    below = [line for child in children(node, context) for line in visible_text(*child)]
     return ([text] if text else []) + below
+
+
+def children(node: dict, context: dict) -> list[tuple[dict, dict]]:
+    """Each child with what it can read. A `data` array repeats the one child."""
+    if "data" in node:
+        rows = evaluate(node["data"], context)
+        return [(node["item"], {**context, "data": row}) for row in rows]
+    single = [node["item"]] if "item" in node else []
+    return [(child, context) for child in (*node.get("items", []), *single)]
 
 
 def evaluate(value: str, context: dict):
