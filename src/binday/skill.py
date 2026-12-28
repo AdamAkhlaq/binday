@@ -142,7 +142,7 @@ def answer(request: dict, system: dict) -> dict:
     try:
         if request["type"] == "IntentRequest":
             return handle_intent(request["intent"], system)
-        return show_schedule(system)
+        return show_schedule(system, opening=True)
     except Exception:
         log.exception("Could not answer the request")
         return respond(PROBLEM, end=True)
@@ -161,8 +161,10 @@ def handle_intent(intent: dict, system: dict) -> dict:
             return respond(HELP, reprompt="When is the next bin day?")
 
 
-def show_schedule(system: dict, asked_about: str = "") -> dict:
-    loaded = load_schedule(system)
+def show_schedule(
+    system: dict, asked_about: str = "", *, opening: bool = False
+) -> dict:
+    loaded = load_schedule(system, opening=opening)
     if loaded is None:
         return respond(UNAVAILABLE, end=True)
 
@@ -195,7 +197,7 @@ def show_schedule(system: dict, asked_about: str = "") -> dict:
 
 
 def load_schedule(
-    system: dict, *, new_widget: bool = False
+    system: dict, *, opening: bool = False, new_widget: bool = False
 ) -> tuple[Config, storage.State] | None:
     """The settings and dates to answer from. Also links the Echo and its widget.
 
@@ -230,7 +232,8 @@ def load_schedule(
         or known_collection(config, state, on)
     ):
         return None
-    if not is_widget_current(config, state):
+    # Opening the skill is how to repair a widget that only seems to be up to date.
+    if opening or not is_widget_current(config, state):
         with optional("update the widget"):
             push(config, state, budget, linking=True)
     return config, state

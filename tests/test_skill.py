@@ -129,6 +129,10 @@ def ask():
     return skill.handler(event({"type": "LaunchRequest"}))["response"]
 
 
+def ask_when():
+    return skill.handler(intent("NextCollectionIntent"))["response"]
+
+
 def install():
     return skill.handler(INSTALLED)["response"]
 
@@ -298,7 +302,7 @@ def test_waits_when_the_council_has_not_published_every_bin(world):
     skill.handler({"task": "refresh"})
     text = ask()["outputSpeech"]["text"]
     assert text == "The council hasn't published your next bin collection yet."
-    assert [content for _, content in world.pushed] == [{"collection": {}}]
+    assert [content for _, content in world.pushed] == [{"collection": {}}] * 2
 
 
 def test_a_suspended_bin_does_not_hold_up_the_others(world):
@@ -311,7 +315,7 @@ def test_a_suspended_bin_does_not_hold_up_the_others(world):
     assert "blue bin" in ask()["outputSpeech"]["text"]
     assert [shown(content) for _, content in world.pushed] == [
         ("4 January", ["Blue Bin", "Black Bin"])
-    ]
+    ] * 2
 
 
 @pytest.mark.parametrize(("days_ago", "complete"), [(14, False), (15, True)])
@@ -347,18 +351,48 @@ def test_still_answers_when_the_widget_update_fails(world):
     assert "green bin" in response["outputSpeech"]["text"]
 
 
-def test_an_up_to_date_widget_is_left_alone(world):
-    ask()
+def test_a_question_leaves_an_up_to_date_widget_alone(world):
+    ask_when()
     saves = world.saves
-    ask()
+    ask_when()
     assert len(world.pushed) == 1
     assert world.saves == saves
+
+
+OPENING = [
+    event({"type": "LaunchRequest"}),
+    event({"type": "Alexa.Presentation.APL.UserEvent"}),
+]
+
+
+@pytest.mark.parametrize("opening", OPENING)
+def test_opening_the_skill_fills_a_widget_that_only_seems_up_to_date(world, opening):
+    # Reinstalling a widget can empty it without Amazon telling the skill.
+    install()
+    assert world.state.shown
+    world.pushed.clear()
+    saves = world.saves
+    skill.handler(opening)
+    assert [shown(content)[0] for _, content in world.pushed] == ["28 December"]
+    assert world.saves == saves
+
+
+@pytest.mark.parametrize("problem", ["stuck", "down"])
+def test_opening_the_skill_answers_in_time_when_the_widget_update_cannot_be_sent(
+    world, short_budget, problem
+):
+    ask()
+    world.stuck = ["widget"] if problem == "stuck" else []
+    world.widget_down = problem == "down"
+    started = time.monotonic()
+    assert "green bin" in ask()["outputSpeech"]["text"]
+    assert time.monotonic() - started < 1
 
 
 def test_asking_leaves_the_widget_alone_after_a_scheduled_update(world):
     world.state = storage.State("user-1", None, ())
     skill.handler({"task": "refresh"})
-    ask()
+    ask_when()
     assert len(world.pushed) == 1
 
 
@@ -366,9 +400,9 @@ def test_asking_updates_the_widget_once_the_collection_has_passed(world):
     world.council_down = True
     world.state = saved_on(COLLECTION_DAY, ROLLED_OVER)
     world.today = COLLECTION_DAY
-    ask()
+    ask_when()
     world.today += timedelta(days=1)
-    ask()
+    ask_when()
     assert [shown(content)[0] for _, content in world.pushed] == [
         "28 December",
         "4 January",
@@ -376,10 +410,10 @@ def test_asking_updates_the_widget_once_the_collection_has_passed(world):
 
 
 def test_asking_updates_the_widget_when_the_council_moves_a_date(world):
-    ask()
+    ask_when()
     world.today += timedelta(days=1)
     world.published = [Collection(date(2026, 12, 29), GREEN), *COLLECTIONS[1:]]
-    ask()
+    ask_when()
     assert [shown(content)[0] for _, content in world.pushed] == [
         "28 December",
         "29 December",
@@ -388,32 +422,32 @@ def test_asking_updates_the_widget_when_the_council_moves_a_date(world):
 
 def test_asking_repairs_a_widget_that_missed_its_update(world):
     world.widget_down = True
-    ask()
+    ask_when()
     world.widget_down = False
-    ask()
+    ask_when()
     assert len(world.pushed) == 1
 
 
 def test_asking_repairs_one_of_several_widgets_that_missed_its_update(world):
     world.delivery = widget.Delivery.SOMEWHERE
-    ask()
+    ask_when()
     world.delivery = widget.Delivery.EVERYWHERE
-    ask()
-    ask()
+    ask_when()
+    ask_when()
     assert len(world.pushed) == 2
 
 
 def test_an_update_with_no_reply_is_sent_again_even_if_the_dates_go_back(world):
-    ask()
+    ask_when()
     before = world.state
     world.state = saved_on(TODAY, ROLLED_OVER)
     world.state = replace(world.state, shown=before.shown)
     world.today = COLLECTION_DAY + timedelta(days=1)
     world.council_down = world.widget_down = True
-    ask()
+    ask_when()
     world.today, world.widget_down = TODAY, False
     world.state = replace(before, shown=world.state.shown)
-    ask()
+    ask_when()
     assert len(world.pushed) == 2
 
 
@@ -484,18 +518,18 @@ def test_recording_an_update_keeps_dates_saved_by_another_request(world, monkeyp
 
 def test_asking_fills_a_widget_that_was_not_installed_yet(world):
     world.delivery = widget.Delivery.NOWHERE
-    ask()
+    ask_when()
     world.delivery = widget.Delivery.EVERYWHERE
-    ask()
-    ask()
+    ask_when()
+    ask_when()
     assert len(world.pushed) == 2
 
 
 def test_asking_links_an_echo_on_another_account(world):
-    ask()
+    ask_when()
     shown = widget.fingerprint("user-0", world.pushed[0][1])
     world.state = replace(world.state, user_id="user-0", shown=shown)
-    ask()
+    ask_when()
     assert [user_id for user_id, _ in world.pushed] == ["user-1"] * 2
     assert world.state.user_id == "user-1"
 
@@ -507,11 +541,11 @@ def test_installing_another_widget_fills_it_when_the_first_is_up_to_date(world):
 
 
 def test_asking_fills_a_new_widget_if_installing_it_did_not(world):
-    ask()
+    ask_when()
     world.widget_down = True
     install()
     world.widget_down = False
-    ask()
+    ask_when()
     assert len(world.pushed) == 2
 
 
