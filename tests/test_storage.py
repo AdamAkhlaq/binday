@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime
 
 from conftest import BLUE, GREEN
 
+from binday import storage
 from binday.council import Collection
 from binday.storage import State
 
@@ -49,3 +50,18 @@ def test_not_settled_while_a_bin_has_only_past_dates():
 def test_not_settled_by_dates_from_an_earlier_day():
     state = fetched_on(YESTERDAY, Collection(NEXT_WEEK, GREEN))
     assert not state.is_settled(TODAY)
+
+
+def test_a_late_save_is_not_retried_over_a_newer_one(monkeypatch):
+    saves = []
+
+    class Client:
+        def __init__(self, attempts=3):
+            self.attempts = attempts
+
+        def put_parameter(self, **_options):
+            saves.append(self.attempts)
+
+    monkeypatch.setattr(storage, "client", Client)
+    storage.save_state(State())
+    assert saves == [1]
