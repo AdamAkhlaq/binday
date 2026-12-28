@@ -102,7 +102,7 @@ To update AWS and Alexa after a change, see [Making changes](docs/setup.md#makin
 | `src/binday/widget.py` | Sends dates to the widget |
 | `src/binday/documents.py` | The widget and full-screen designs. `uv run binday documents` builds their JSON files |
 | `src/binday/sample.py` | Shows made-up bins on the widget |
-| `scripts/widget_images.py` | Draws the icon and preview for the Widget Gallery |
+| `scripts/widget_images.py` | Draws the icon and preview for the Widget Gallery, and the picture at the top of this page |
 | `skill-package/` | Alexa skill settings, phrases and the built widget design |
 | `template.yaml` | The app on AWS: function, timer and logs |
 | `access.yaml` | Permissions on AWS |
