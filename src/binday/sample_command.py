@@ -7,6 +7,8 @@ from argparse import ArgumentParser, ArgumentTypeError
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .deployment import run as run_command
+
 DAYS = {"passed": -1, "today": 0, "tomorrow": 1}
 OFF = "off"
 
@@ -49,15 +51,12 @@ def _when(text: str) -> int | str:
 def _invoke(profile: str, event: dict) -> None:
     with TemporaryDirectory() as folder:
         output = Path(folder) / "response.json"
-        subprocess.run(
-            [
-                *("aws", "lambda", "invoke", "--profile", profile),
-                *("--function-name", "binday"),
-                *("--cli-binary-format", "raw-in-base64-out"),
-                *("--payload", json.dumps(event)),
-                str(output),
-            ],
-            check=True,
+        run_command(
+            *("aws", "lambda", "invoke", "--profile", profile),
+            *("--function-name", "binday"),
+            *("--cli-binary-format", "raw-in-base64-out"),
+            *("--payload", json.dumps(event)),
+            str(output),
             stdout=subprocess.DEVNULL,
         )
         response = json.loads(output.read_text("utf-8"))

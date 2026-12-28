@@ -11,7 +11,14 @@ dependencies = ["python-dotenv>=1.0", "tzdata>=2025.1"]
 binday = "binday.cli:main"
 
 [dependency-groups]
-dev = ["boto3>=1.40", "pytest>=8.0", "ruff>=0.12"]
+dev = [
+    "boto3>=1.40",
+    "cfn-lint>=1.64",
+    "mypy>=2.5",
+    "pytest>=8.0",
+    "pytest-cov>=7.1",
+    "ruff>=0.12",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -22,6 +29,35 @@ packages = ["src/binday"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["binday"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# Just below the level when this was added, to catch large drops.
+fail_under = 85
+
+[tool.mypy]
+files = ["src"]
+strict = true
+# JSON from the council and Alexa is passed around as a plain dict.
+disable_error_code = ["type-arg", "no-any-return"]
+
+[[tool.mypy.overrides]]
+module = "boto3"
+ignore_missing_imports = true
+
+# These errors were there before type checking was. Remove each entry once its
+# module is fixed.
+[[tool.mypy.overrides]]
+module = ["binday.config", "binday.skill"]
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "binday.storage"
+disable_error_code = ["no-untyped-def"]
 
 [tool.ruff.lint]
 select = ["F", "I", "UP", "B", "SIM"]

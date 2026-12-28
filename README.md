@@ -57,7 +57,7 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 ## Limitations
 
-- The council lookup isn't an official API, and it could change without notice. It's configured through `.env`, but it will only suit councils whose websites use the same kind of form.
+- The council lookup isn't an official API, and it could change without notice. It's configured through `.env`, but it will only suit councils whose websites use the same kind of form. [Could anyone else use binday?](docs/other-councils.md) covers what wider support would take.
 - Alexa widgets need an Echo Show, and this one has only been used on an Echo Show 8 (3rd generation) set to English (United Kingdom).
 
 ## Run it yourself
@@ -74,8 +74,16 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+```bash
+uv run mypy && uv run cfn-lint template.yaml access.yaml
+```
+
+To update AWS and Alexa after a change, see [Making changes](docs/setup.md#making-changes).
+
 | Path | What it is |
 |---|---|
+| `src/binday/cli.py` | The `binday` commands |
+| `src/binday/deployment.py` | Runs the AWS, SAM and Alexa tools for `binday deploy` |
 | `src/binday/council.py` | Looks up collections on the council's website |
 | `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
