@@ -1,6 +1,7 @@
 """Shows made-up collections on the widget. Runs in the Lambda function, which is the
 only thing that knows which Echo to send them to."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 from . import storage, widget
@@ -38,6 +39,10 @@ def clear() -> None:
 def _push(config: Config, state: storage.State, content: dict) -> None:
     if not state.user_id:
         raise widget.WidgetError("No Echo is linked yet. Say “Alexa, open bin day”")
+    if state.shown:
+        # Otherwise opening the skill would leave the sample there, taking the widget
+        # to be up to date.
+        storage.save_state(replace(state, shown=None))
     if not widget.push(config, state.user_id, content, RETRY_FOR):
         raise widget.WidgetError("None of your devices have the widget installed")
 

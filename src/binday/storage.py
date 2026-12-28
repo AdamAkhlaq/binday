@@ -1,10 +1,11 @@
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 
 import boto3
+from botocore.config import Config as ClientConfig
 
 from .config import CONFIG_PARAMETER, Config
 from .council import Collection
@@ -21,6 +22,8 @@ class State:
     user_id: str | None = None
     fetched_at: datetime | None = None
     collections: tuple[Collection, ...] = ()
+    # Fingerprint of the last update the widget took, or None if that isn't known.
+    shown: str | None = None
 
     @property
     def fetched_on(self) -> date | None:
@@ -58,7 +61,11 @@ class State:
         due_today = {
             item for item in self.collections if self.is_fresh(on) and item.date == on
         }
-        return State(self.user_id, now, tuple(sorted(due_today.union(collections))))
+        return replace(
+            self,
+            fetched_at=now,
+            collections=tuple(sorted(due_today.union(collections))),
+        )
 
     def to_json(self) -> str:
         return json.dumps(
@@ -69,6 +76,7 @@ class State:
                     [item.date.isoformat(), item.council_name]
                     for item in self.collections
                 ],
+                "shown": self.shown,
             }
         )
 
@@ -83,29 +91,37 @@ class State:
                 Collection(date.fromisoformat(day), name)
                 for day, name in data["collections"]
             ),
+            data.get("shown"),
         )
 
 
 @cache
-def _client():
-    return boto3.client("ssm")
+def client(attempts: int = 3):
+    # By default a stalled connection is given a minute, longer than the function has.
+    config = ClientConfig(
+        connect_timeout=1,
+        read_timeout=2,
+        retries={"mode": "standard", "total_max_attempts": attempts},
+    )
+    return boto3.client("ssm", config=config)
 
 
 def load_config() -> Config:
-    response = _client().get_parameter(Name=CONFIG_PARAMETER, WithDecryption=True)
+    response = client().get_parameter(Name=CONFIG_PARAMETER, WithDecryption=True)
     return Config.from_mapping(json.loads(response["Parameter"]["Value"]))
 
 
 def load_state() -> State:
     try:
-        response = _client().get_parameter(Name=STATE_PARAMETER, WithDecryption=True)
-    except _client().exceptions.ParameterNotFound:
+        response = client().get_parameter(Name=STATE_PARAMETER, WithDecryption=True)
+    except client().exceptions.ParameterNotFound:
         return State()
     return State.from_json(response["Parameter"]["Value"])
 
 
 def save_state(state: State) -> None:
-    _client().put_parameter(
+    # Trying again could undo a newer save, if this one was left behind by its request.
+    client(attempts=1).put_parameter(
         Name=STATE_PARAMETER,
         Value=state.to_json(),
         Type="SecureString",

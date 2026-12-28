@@ -1,5 +1,6 @@
 import io
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from http.client import IncompleteRead
 from urllib.parse import parse_qs
@@ -7,6 +8,7 @@ from urllib.parse import parse_qs
 import pytest
 
 from binday import widget
+from binday.widget import Delivery
 
 
 @pytest.fixture
@@ -28,7 +30,8 @@ def requests(monkeypatch):
 def test_push(config, requests):
     sent, results = requests
     results.append({"deviceId": "b", "type": "SUCCESS"})
-    assert widget.push(config, "user-1", {"collections": []})
+    delivery = widget.push(config, "user-1", {"collections": []})
+    assert delivery is Delivery.EVERYWHERE
 
     token_request, command_request = sent
     form = parse_qs(token_request.data.decode())
@@ -44,6 +47,12 @@ def test_push_reports_when_no_device_has_the_widget(config, requests):
     assert not widget.push(config, "user-1", {})
 
 
+def test_push_reports_when_only_some_devices_took_it(config, requests):
+    _, results = requests
+    results += [{"type": "DEVICE_UNAVAILABLE"}, {"type": "INTERNAL_ERROR"}]
+    assert widget.push(config, "user-1", {}) is Delivery.SOMEWHERE
+
+
 @pytest.mark.parametrize("error", [TimeoutError(), IncompleteRead(b"")])
 def test_push_wraps_network_errors(config, monkeypatch, error):
     def fail(*_args, **_kwargs):
@@ -52,6 +61,13 @@ def test_push_wraps_network_errors(config, monkeypatch, error):
     monkeypatch.setattr(widget, "urlopen", fail)
     with pytest.raises(widget.WidgetError):
         widget.push(config, "user-1", {})
+
+
+def test_push_sends_nothing_once_it_is_too_late(config, requests):
+    sent, _ = requests
+    with pytest.raises(widget.WidgetError):
+        widget.push(config, "user-1", {}, give_up_at=time.monotonic())
+    assert [request.full_url for request in sent] == [widget.TOKEN_URL]
 
 
 def test_push_can_give_up_sooner(config, requests):

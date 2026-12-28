@@ -1,22 +1,41 @@
 import json
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 from . import council, sample, storage, widget
+from .budget import Budget
 from .config import Config
 from .schedule import CollectionDay, display_data, next_collection, speech, today
 
 HELP = "Ask me when the next bin day is, and I'll tell you which bins to put out."
 UNAVAILABLE = "Sorry, I couldn't reach the council's website. Please try again later."
+PROBLEM = "Sorry, something went wrong. Please try again later."
 APL = "Alexa.Presentation.APL"
-# Alexa gives up on a skill after 8 seconds, so a live lookup has to be quick.
+# Alexa gives up on a skill after 8 seconds. The rest is for starting the function
+# and for the reply to get back.
+ANSWER_WITHIN = 5
+# Nobody is waiting for a reply, but the function itself is stopped after 30 seconds.
+FILL_NEW_WIDGET_WITHIN = 20
+# Leaves time to save the dates and update the widget.
+LIVE_LOOKUP_WITHIN = 3
+# Without saved dates there's no answer unless this works, so only leave time to save.
+ONLY_LOOKUP_WITHIN = 4
 LIVE_LOOKUP_TIMEOUT = 2
 FULLSCREEN = json.loads(Path(__file__).with_name("fullscreen.json").read_text("utf-8"))
 
 log = logging.getLogger(__name__)
 logging.getLogger().setLevel(logging.INFO)
+
+# Lambda has more CPU while it starts than while it answers, so get this done early.
+if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
+    storage.client()
+    storage.client(attempts=1)
 
 
 def handler(event: dict, _context: object = None) -> dict:
@@ -47,13 +66,38 @@ def refresh() -> None:
     push(config, state)
 
 
-def push(config: Config, state: storage.State) -> None:
+def push(config: Config, state: storage.State, budget: Budget | None = None) -> None:
     if not state.user_id:
         log.info("No Echo is linked yet, so there is no widget to update")
         return
-    day = known_collection(state, today())
-    if not widget.push(config, state.user_id, display_data(day, config.bin_names)):
+    budget = budget or Budget()
+    content = widget_content(config, state)
+    shown = widget.fingerprint(state.user_id, content)
+    if state.shown not in (None, shown):
+        # If the update's reply is lost, there's no telling what the widget has.
+        budget.spend(partial(save_shown, None))
+    send = partial(
+        widget.push, config, state.user_id, content, give_up_at=budget.ends_at
+    )
+    delivery = budget.spend(send)
+    if delivery is widget.Delivery.NOWHERE:
         log.warning("None of the user's devices have the widget installed")
+    if delivery is widget.Delivery.EVERYWHERE and state.shown != shown:
+        budget.spend(partial(save_shown, shown))
+
+
+def save_shown(shown: str | None) -> None:
+    # Reads the dates again, in case another request has saved newer ones.
+    storage.save_state(replace(storage.load_state(), shown=shown))
+
+
+def widget_content(config: Config, state: storage.State) -> dict:
+    return display_data(known_collection(state, today()), config.bin_names)
+
+
+def is_widget_current(config: Config, state: storage.State) -> bool:
+    content = widget_content(config, state)
+    return state.shown == widget.fingerprint(state.user_id, content)
 
 
 def known_collection(state: storage.State, on: date) -> CollectionDay | None:
@@ -67,17 +111,25 @@ def handle_alexa(event: dict) -> dict:
 
     request = event["request"]
     match request["type"]:
-        case "LaunchRequest" | "Alexa.Presentation.APL.UserEvent":
-            return show_schedule(system)
-        case "IntentRequest":
-            return handle_intent(request["intent"]["name"], system)
+        case "LaunchRequest" | "Alexa.Presentation.APL.UserEvent" | "IntentRequest":
+            return answer(request, system)
         case "Alexa.DataStore.PackageManager.UsagesInstalled":
-            load_schedule(system)
+            load_schedule(system, new_widget=True)
         case "SessionEndedRequest" | "Alexa.DataStore.PackageManager.UsagesRemoved":
             pass
         case _:
             log.warning("Unhandled request: %s", json.dumps(request))
     return {"version": "1.0", "response": {}}
+
+
+def answer(request: dict, system: dict) -> dict:
+    try:
+        if request["type"] == "IntentRequest":
+            return handle_intent(request["intent"]["name"], system)
+        return show_schedule(system)
+    except Exception:
+        log.exception("Could not answer the request")
+        return respond(PROBLEM, end=True)
 
 
 def handle_intent(name: str, system: dict) -> dict:
@@ -114,29 +166,48 @@ def show_schedule(system: dict) -> dict:
     )
 
 
-def load_schedule(system: dict) -> tuple[Config, storage.State] | None:
-    config = storage.load_config()
-    saved = storage.load_state()
-    state = storage.State(system["user"]["userId"], saved.fetched_at, saved.collections)
+def load_schedule(
+    system: dict, *, new_widget: bool = False
+) -> tuple[Config, storage.State] | None:
+    """The settings and dates to answer from. Also links the Echo and its widget.
+
+    Only reading what's saved has to work. The rest is worth trying in the time
+    that's left, but mustn't cost the user an answer.
+    """
+    budget = Budget(FILL_NEW_WIDGET_WITHIN if new_widget else ANSWER_WITHIN)
+    config = budget.spend(storage.load_config)
+    saved = budget.spend(storage.load_state)
+    state = replace(saved, user_id=system["user"]["userId"])
+    if new_widget:
+        # Saved before the update, so that if it fails the next request tries again.
+        state = replace(state, shown=None)
     on = today()
     if not state.is_fresh(on):
-        try:
-            state = state.with_collections(
-                council.fetch_collections(config, LIVE_LOOKUP_TIMEOUT)
+        with optional("look up the latest dates"):
+            lookup = partial(council.fetch_collections, config, LIVE_LOOKUP_TIMEOUT)
+            at_most = (
+                LIVE_LOOKUP_WITHIN if state.is_complete(on) else ONLY_LOOKUP_WITHIN
             )
-        except council.CouncilError:
-            log.exception("Live council lookup failed")
+            state = state.with_collections(budget.spend(lookup, at_most))
     if state != saved:
-        storage.save_state(state)
+        with optional("save the dates"):
+            budget.spend(partial(storage.save_state, state))
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
     if not (state.is_fresh(on) or state.is_complete(on)):
         return None
-    try:
-        push(config, state)
-    except widget.WidgetError:
-        log.exception("Could not update the widget")
+    if not is_widget_current(config, state):
+        with optional("update the widget"):
+            push(config, state, budget)
     return config, state
+
+
+@contextmanager
+def optional(task: str) -> Iterator[None]:
+    try:
+        yield
+    except Exception:
+        log.exception("Could not %s", task)
 
 
 def respond(

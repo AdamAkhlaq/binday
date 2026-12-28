@@ -44,6 +44,8 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 **It asks the council once a day.** Two later runs only ask again if the first one failed, if the council hadn't published a bin's next date yet, or if it's collection day and the dates after it aren't saved yet. Dates can move around bank holidays, so asking less often could miss a change.
 
+**Alexa always gets an answer in time.** Alexa gives up on a skill after 8 seconds, so binday allows itself 5. Reading the saved dates comes first, then asking the council if today's dates aren't saved yet, then updating the widget if it isn't already up to date. Anything that takes too long is dropped, and Alexa answers from the saved dates.
+
 **Deploying code can't change permissions.** All the access rules are in [`access.yaml`](access.yaml), which only an administrator can deploy. Everyday deployments use a role that can update this one app and nothing else.
 
 ## Security and privacy
@@ -77,6 +79,7 @@ uv run ruff check . && uv run ruff format --check .
 | `src/binday/council.py` | Looks up collections on the council's website |
 | `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
+| `src/binday/budget.py` | Keeps spoken answers inside Alexa's time limit |
 | `src/binday/storage.py` | Saves the dates and reads the settings |
 | `src/binday/widget.py` | Sends dates to the widget |
 | `src/binday/documents.py` | The widget and full-screen designs. `uv run binday documents` builds their JSON files |

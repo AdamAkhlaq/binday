@@ -1,6 +1,9 @@
 import json
+import time
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from threading import Event
 
 import pytest
 from conftest import BLUE, GREEN, GREY, RED
@@ -46,9 +49,18 @@ def world(monkeypatch, config):
         lookups = 0
         council_down = False
         widget_down = False
+        delivery = widget.Delivery.EVERYWHERE
+        saves = 0
+        # Things that never reply: "settings", "council", "save" or "widget".
+        stuck = ()
 
     world = World()
     world.pushed = []
+    test_over = Event()
+
+    def reply(name):
+        if name in world.stuck:
+            test_over.wait()
 
     class Clock(datetime):
         @classmethod
@@ -57,25 +69,37 @@ def world(monkeypatch, config):
 
     def fetch(_config, _timeout=10):
         world.lookups += 1
+        reply("council")
         if world.council_down:
             raise CouncilError("down")
         return world.published
 
-    def push(_config, user_id, content):
+    def push(_config, user_id, content, give_up_at):
+        reply("widget")
         if world.widget_down:
             raise widget.WidgetError("down")
         world.pushed.append((user_id, content))
-        return True
+        return world.delivery
+
+    def load_config():
+        reply("settings")
+        return config
+
+    def save(state):
+        reply("save")
+        world.saves += 1
+        world.state = state
 
     monkeypatch.setenv("SKILL_ID", SKILL_ID)
-    monkeypatch.setattr(storage, "load_config", lambda: config)
+    monkeypatch.setattr(storage, "load_config", load_config)
     monkeypatch.setattr(storage, "load_state", lambda: world.state)
-    monkeypatch.setattr(storage, "save_state", lambda s: setattr(world, "state", s))
+    monkeypatch.setattr(storage, "save_state", save)
     monkeypatch.setattr(skill.council, "fetch_collections", fetch)
     monkeypatch.setattr(skill.widget, "push", push)
     monkeypatch.setattr(skill, "today", lambda: world.today)
     monkeypatch.setattr(storage, "datetime", Clock)
-    return world
+    yield world
+    test_over.set()
 
 
 def event(request, *, skill_id=SKILL_ID, screen=True):
@@ -104,6 +128,14 @@ def ask():
     return skill.handler(event({"type": "LaunchRequest"}))["response"]
 
 
+def install():
+    return skill.handler(INSTALLED)["response"]
+
+
+def broken(*_args):
+    raise RuntimeError("Parameter Store is broken")
+
+
 def shown(content):
     """The date and bins in something sent to the widget."""
     collection = content["collection"]
@@ -112,6 +144,9 @@ def shown(content):
 
 def intent(name):
     return event({"type": "IntentRequest", "intent": {"name": name}})
+
+
+INSTALLED = event({"type": "Alexa.DataStore.PackageManager.UsagesInstalled"})
 
 
 @pytest.mark.parametrize(
@@ -139,8 +174,7 @@ def test_speaks_without_a_screen(world):
 
 
 def test_installing_the_widget_fills_it(world):
-    request = {"type": "Alexa.DataStore.PackageManager.UsagesInstalled"}
-    assert skill.handler(event(request))["response"] == {}
+    assert install() == {}
     assert len(world.pushed) == 1
 
 
@@ -198,7 +232,7 @@ def test_waits_when_the_council_has_not_published_every_bin(world):
     skill.handler({"task": "refresh"})
     text = ask()["outputSpeech"]["text"]
     assert text == "The council hasn't published your next bin collection yet."
-    assert [content for _, content in world.pushed] == [{"collection": {}}] * 2
+    assert [content for _, content in world.pushed] == [{"collection": {}}]
 
 
 def test_a_suspended_bin_does_not_hold_up_the_others(world):
@@ -211,7 +245,7 @@ def test_a_suspended_bin_does_not_hold_up_the_others(world):
     assert "blue bin" in ask()["outputSpeech"]["text"]
     assert [shown(content) for _, content in world.pushed] == [
         ("4 January", ["Blue Bin", "Black Bin"])
-    ] * 2
+    ]
 
 
 @pytest.mark.parametrize(("days_ago", "complete"), [(14, False), (15, True)])
@@ -245,6 +279,210 @@ def test_still_answers_when_the_widget_update_fails(world):
     world.widget_down = True
     response = skill.handler(event({"type": "LaunchRequest"}))["response"]
     assert "green bin" in response["outputSpeech"]["text"]
+
+
+def test_an_up_to_date_widget_is_left_alone(world):
+    ask()
+    saves = world.saves
+    ask()
+    assert len(world.pushed) == 1
+    assert world.saves == saves
+
+
+def test_asking_leaves_the_widget_alone_after_a_scheduled_update(world):
+    world.state = storage.State("user-1", None, ())
+    skill.handler({"task": "refresh"})
+    ask()
+    assert len(world.pushed) == 1
+
+
+def test_asking_updates_the_widget_once_the_collection_has_passed(world):
+    world.council_down = True
+    world.state = saved_on(COLLECTION_DAY, ROLLED_OVER)
+    world.today = COLLECTION_DAY
+    ask()
+    world.today += timedelta(days=1)
+    ask()
+    assert [shown(content)[0] for _, content in world.pushed] == [
+        "28 December",
+        "4 January",
+    ]
+
+
+def test_asking_updates_the_widget_when_the_council_moves_a_date(world):
+    ask()
+    world.today += timedelta(days=1)
+    world.published = [Collection(date(2026, 12, 29), GREEN), *COLLECTIONS[1:]]
+    ask()
+    assert [shown(content)[0] for _, content in world.pushed] == [
+        "28 December",
+        "29 December",
+    ]
+
+
+def test_asking_repairs_a_widget_that_missed_its_update(world):
+    world.widget_down = True
+    ask()
+    world.widget_down = False
+    ask()
+    assert len(world.pushed) == 1
+
+
+def test_asking_repairs_one_of_several_widgets_that_missed_its_update(world):
+    world.delivery = widget.Delivery.SOMEWHERE
+    ask()
+    world.delivery = widget.Delivery.EVERYWHERE
+    ask()
+    ask()
+    assert len(world.pushed) == 2
+
+
+def test_an_update_with_no_reply_is_sent_again_even_if_the_dates_go_back(world):
+    ask()
+    before = world.state
+    world.state = saved_on(TODAY, ROLLED_OVER)
+    world.state = replace(world.state, shown=before.shown)
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    world.council_down = world.widget_down = True
+    ask()
+    world.today, world.widget_down = TODAY, False
+    world.state = replace(before, shown=world.state.shown)
+    ask()
+    assert len(world.pushed) == 2
+
+
+def test_recording_an_update_keeps_dates_saved_by_another_request(world, monkeypatch):
+    newer = saved_on(TODAY, ROLLED_OVER)
+
+    def push(*_args, **_options):
+        world.state = newer
+        return widget.Delivery.EVERYWHERE
+
+    monkeypatch.setattr(skill.widget, "push", push)
+    ask()
+    assert world.state.shown
+    assert replace(world.state, shown=None) == newer
+
+
+def test_asking_fills_a_widget_that_was_not_installed_yet(world):
+    world.delivery = widget.Delivery.NOWHERE
+    ask()
+    world.delivery = widget.Delivery.EVERYWHERE
+    ask()
+    ask()
+    assert len(world.pushed) == 2
+
+
+def test_asking_links_an_echo_on_another_account(world):
+    ask()
+    shown = widget.fingerprint("user-0", world.pushed[0][1])
+    world.state = replace(world.state, user_id="user-0", shown=shown)
+    ask()
+    assert [user_id for user_id, _ in world.pushed] == ["user-1"] * 2
+    assert world.state.user_id == "user-1"
+
+
+def test_installing_another_widget_fills_it_when_the_first_is_up_to_date(world):
+    ask()
+    install()
+    assert len(world.pushed) == 2
+
+
+def test_asking_fills_a_new_widget_if_installing_it_did_not(world):
+    ask()
+    world.widget_down = True
+    install()
+    world.widget_down = False
+    ask()
+    assert len(world.pushed) == 2
+
+
+@pytest.fixture
+def short_budget(monkeypatch):
+    monkeypatch.setattr(skill, "ANSWER_WITHIN", 0.3)
+    monkeypatch.setattr(skill, "LIVE_LOOKUP_WITHIN", 0.1)
+    monkeypatch.setattr(skill, "ONLY_LOOKUP_WITHIN", 0.2)
+
+
+@pytest.mark.parametrize(
+    "stuck", [["council"], ["save"], ["widget"], ["council", "save", "widget"]]
+)
+def test_answers_in_time_from_saved_dates_whatever_is_stuck(world, short_budget, stuck):
+    world.state = saved_on(TODAY - timedelta(days=1))
+    world.stuck = stuck
+    started = time.monotonic()
+    assert "green bin" in ask()["outputSpeech"]["text"]
+    assert time.monotonic() - started < 1
+
+
+def test_a_stuck_council_leaves_time_to_link_the_echo_and_fill_its_widget(
+    world, short_budget
+):
+    world.state = replace(saved_on(TODAY - timedelta(days=1)), user_id=None)
+    world.stuck = ["council"]
+    ask()
+    assert world.state.user_id == "user-1"
+    assert len(world.pushed) == 1
+
+
+def test_a_stuck_council_leaves_time_to_link_an_echo_with_no_saved_dates(
+    world, short_budget
+):
+    world.stuck = ["council"]
+    assert ask()["outputSpeech"]["text"] == skill.UNAVAILABLE
+    assert world.state.user_id == "user-1"
+
+
+def test_waits_longer_for_the_council_when_there_are_no_saved_dates(world, monkeypatch):
+    monkeypatch.setattr(skill, "LIVE_LOOKUP_WITHIN", 0)
+    assert "green bin" in ask()["outputSpeech"]["text"]
+
+
+def test_filling_a_new_widget_can_take_longer_than_an_answer(world, monkeypatch):
+    monkeypatch.setattr(skill, "ANSWER_WITHIN", 0)
+    install()
+    assert len(world.pushed) == 1
+
+
+def test_apologises_in_time_when_the_settings_are_stuck(world, short_budget):
+    world.stuck = ["settings"]
+    started = time.monotonic()
+    assert ask()["outputSpeech"]["text"] == skill.PROBLEM
+    assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize(
+    "request_event", [event({"type": "LaunchRequest"}), intent("NextCollectionIntent")]
+)
+def test_apologises_for_and_logs_an_unexpected_error(
+    world, monkeypatch, caplog, request_event
+):
+    monkeypatch.setattr(storage, "load_state", broken)
+    response = skill.handler(request_event)["response"]
+    assert response["outputSpeech"]["text"] == skill.PROBLEM
+    assert response["shouldEndSession"] is True
+    assert "Parameter Store is broken" in caplog.text
+
+
+def test_still_answers_when_the_dates_cannot_be_saved(world, monkeypatch):
+    monkeypatch.setattr(storage, "save_state", broken)
+    assert "green bin" in ask()["outputSpeech"]["text"]
+
+
+@pytest.mark.parametrize("request_event", [{"task": "refresh"}, INSTALLED])
+def test_unexpected_errors_outside_a_conversation_fail_loudly(
+    world, monkeypatch, request_event
+):
+    monkeypatch.setattr(storage, "load_state", broken)
+    with pytest.raises(RuntimeError, match="Parameter Store is broken"):
+        skill.handler(request_event)
+
+
+def test_scheduled_refresh_is_not_held_to_the_time_limit(world, monkeypatch):
+    monkeypatch.setattr(skill, "ANSWER_WITHIN", 0)
+    world.state = storage.State("user-1", None, ())
+    skill.handler({"task": "refresh"})
+    assert len(world.pushed) == 1
 
 
 def test_scheduled_refresh_updates_the_widget(world):
@@ -331,7 +569,7 @@ def test_an_outage_keeps_the_saved_dates(world):
     world.council_down = True
     with pytest.raises(CouncilError):
         skill.handler({"task": "refresh"})
-    assert world.state == saved
+    assert replace(world.state, shown=None) == saved
 
 
 def test_rejects_other_skills(world):
@@ -348,9 +586,14 @@ def test_help_and_stop(world):
 
 
 def test_state_survives_storage():
-    state = storage.State("user-1", datetime.now(UTC), tuple(COLLECTIONS))
+    state = storage.State("user-1", datetime.now(UTC), tuple(COLLECTIONS), "shown")
     assert storage.State.from_json(state.to_json()) == state
     assert storage.State.from_json(storage.State().to_json()) == storage.State()
+
+
+def test_reads_dates_saved_before_widget_updates_were_recorded():
+    old = json.dumps({"userId": "user-1", "fetchedAt": None, "collections": []})
+    assert storage.State.from_json(old) == storage.State("user-1")
 
 
 def test_widget_reads_the_data_the_skill_sends():
