@@ -32,7 +32,7 @@ The README has a table of the main files. What it doesn't say:
 - **Never use the default AWS profile.** It may belong to another account. Commands name the `binday` profile, or `binday-admin` for permissions.
 - **Never show half an answer.** The council gives only each bin's next date, so out-of-date results can leave a bin out. Say the dates are unknown instead of guessing.
 - **Send the widget dates, not words** like "tomorrow". It works those out itself, so it stays right when an update is missed.
-- **Keep personal details out of Git.** The repository is public. Addresses, council URLs and credentials belong in `.env`, and tests use made-up ones.
+- **Keep personal details out of Git.** The repository is public. Addresses, council URLs and credentials belong in `.env`, and tests use made-up ones. Never name the owner's council or area, including in commits and pull requests.
 
 ## Style
 
