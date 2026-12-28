@@ -64,7 +64,9 @@ def link_skill(folder, skill_id):
 
 
 def write_env(folder, **extra):
-    values = dict.fromkeys(REQUIRED, "secret") | {"ALEXA_SKILL_ID": SKILL_ID} | extra
+    alexa = {"ALEXA_CLIENT_ID": "secret", "ALEXA_CLIENT_SECRET": "secret"}
+    alexa["ALEXA_SKILL_ID"] = SKILL_ID
+    values = dict.fromkeys(REQUIRED, "secret") | alexa | extra
     lines = [f"{key}='{value}'" for key, value in values.items()]
     (folder / ".env").write_text("\n".join(lines), "utf-8")
 
@@ -96,7 +98,7 @@ def test_deploy_runs_every_step_in_order(monkeypatch, commands, project):
 
 
 def test_deploy_never_uses_the_default_aws_profile(monkeypatch, commands, project):
-    write_env(project, ALEXA_CLIENT_SECRET="secret")
+    write_env(project)
 
     run_cli(monkeypatch, "deploy")
 
@@ -116,10 +118,13 @@ def test_deploy_passes_on_the_skill_id(monkeypatch, commands, project):
     assert f"SkillId={SKILL_ID}" in command
 
 
-def test_deploy_needs_a_skill_id(monkeypatch, commands, project):
-    write_env(project, ALEXA_SKILL_ID="")
+@pytest.mark.parametrize(
+    "name", ["ALEXA_SKILL_ID", "ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET"]
+)
+def test_deploy_needs_every_alexa_setting(monkeypatch, commands, project, name):
+    write_env(project, **{name: ""})
 
-    with pytest.raises(SystemExit, match="Missing settings: ALEXA_SKILL_ID"):
+    with pytest.raises(SystemExit, match=f"Missing settings: {name}"):
         run_cli(monkeypatch, "deploy")
 
     assert commands.steps == []

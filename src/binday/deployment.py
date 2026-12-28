@@ -12,6 +12,7 @@ from .config import ConfigError
 # Never the default profile, which may belong to another AWS account.
 PROFILE = "binday"
 STACK = "binday"
+ALEXA_SETTINGS = ("ALEXA_SKILL_ID", "ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET")
 SIGN_IN_HINT = ". If your sign-in has expired, run `aws login --profile binday-admin` and try again"
 
 
@@ -35,14 +36,21 @@ def run(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
         ) from error
 
 
+def check_alexa_settings(env: Mapping[str, str | None]) -> None:
+    """These are optional until the first deployment, so Config allows them to be blank.
+
+    Saving them blank later would stop the widget from being updated.
+    """
+    if missing := [key for key in ALEXA_SETTINGS if not env.get(key)]:
+        raise ConfigError(f"Missing settings: {', '.join(missing)}")
+
+
 def linked_skill_id(env: Mapping[str, str | None]) -> str:
     """The skill ID in .env, once it's known to be the one ask-cli will update.
 
     ask-cli creates a new skill if its own file, which isn't in Git, has no ID.
     """
-    skill_id = env.get("ALEXA_SKILL_ID")
-    if not skill_id:
-        raise ConfigError("Missing settings: ALEXA_SKILL_ID")
+    skill_id = env.get("ALEXA_SKILL_ID") or ""
     try:
         states = json.loads(Path(".ask/ask-states.json").read_text("utf-8"))
         linked = states["profiles"]["default"]["skillId"]

@@ -16,6 +16,7 @@ from .deployment import (
     PROFILE,
     CommandError,
     build_function,
+    check_alexa_settings,
     deploy_function,
     function_arn,
     linked_skill_id,
@@ -116,6 +117,7 @@ def sync_config(env: dict[str, str | None]) -> None:
 
 def deploy(env: dict[str, str | None]) -> None:
     Config.from_mapping(env)
+    check_alexa_settings(env)
     skill_id = linked_skill_id(env)
     # Built first, so that a failed build leaves everything on AWS as it was.
     build_function()
