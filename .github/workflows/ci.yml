@@ -36,5 +36,11 @@ jobs:
       - name: Format
         run: uv run --no-sync ruff format --check .
 
+      - name: Types
+        run: uv run --no-sync mypy
+
+      - name: CloudFormation
+        run: uv run --no-sync cfn-lint template.yaml access.yaml
+
       - name: Test
-        run: uv run --no-sync pytest -q
+        run: uv run --no-sync pytest -q --cov

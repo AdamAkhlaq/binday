@@ -70,6 +70,10 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+```bash
+uv run mypy && uv run cfn-lint template.yaml access.yaml
+```
+
 | Path | What it is |
 |---|---|
 | `src/binday/council.py` | Looks up collections on the council's website |
