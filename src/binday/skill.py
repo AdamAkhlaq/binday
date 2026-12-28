@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 
-from . import council, storage, widget
+from . import council, sample, storage, widget
 from .config import Config
 from .schedule import display_data, next_collection, speech, today
 
@@ -21,6 +21,12 @@ logging.getLogger().setLevel(logging.INFO)
 def handler(event: dict, _context: object = None) -> dict:
     if event.get("task") == "refresh":
         refresh()
+        return {}
+    if event.get("task") == "sample":
+        sample.show(event["days"], event["bins"])
+        return {}
+    if event.get("task") == "clear-sample":
+        sample.clear()
         return {}
     return handle_alexa(event)
 

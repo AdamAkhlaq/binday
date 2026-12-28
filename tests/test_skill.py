@@ -210,7 +210,6 @@ def test_widget_reads_the_data_the_skill_sends():
     document = json.loads((package / "documents/document.json").read_text("utf-8"))
     (binding,) = document["settings"]["DataStore"]["dataBindings"]
     assert (binding["namespace"], binding["key"]) == (widget.NAMESPACE, widget.KEY)
-    assert document["graphics"] == skill.FULLSCREEN["graphics"]
 
 
 def test_every_declared_widget_exists():

@@ -22,7 +22,9 @@ class WidgetError(RuntimeError):
     pass
 
 
-def push(config: Config, user_id: str, content: dict) -> bool:
+def push(
+    config: Config, user_id: str, content: dict, retry_for: timedelta = RETRY_FOR
+) -> bool:
     """Send content to the user's widgets. False if no device has the widget yet."""
     if not (config.alexa_client_id and config.alexa_client_secret):
         raise WidgetError("ALEXA_CLIENT_ID and ALEXA_CLIENT_SECRET are not set")
@@ -30,7 +32,9 @@ def push(config: Config, user_id: str, content: dict) -> bool:
         token = _access_token(config)
         response = _post_json(
             COMMANDS_URL,
-            json.dumps(_commands(user_id, content, datetime.now(UTC))).encode(),
+            json.dumps(
+                _commands(user_id, content, datetime.now(UTC) + retry_for)
+            ).encode(),
             {"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         )
     except (OSError, ValueError, KeyError) as error:
@@ -41,7 +45,7 @@ def push(config: Config, user_id: str, content: dict) -> bool:
     return any(outcome in ("SUCCESS", "DEVICE_UNAVAILABLE") for outcome in outcomes)
 
 
-def _commands(user_id: str, content: dict, now: datetime) -> dict:
+def _commands(user_id: str, content: dict, retry_until: datetime) -> dict:
     return {
         "commands": [
             {
@@ -52,7 +56,7 @@ def _commands(user_id: str, content: dict, now: datetime) -> dict:
             }
         ],
         "target": {"type": "USER", "id": user_id},
-        "attemptDeliveryUntil": f"{now + RETRY_FOR:%Y-%m-%dT%H:%M:%SZ}",
+        "attemptDeliveryUntil": f"{retry_until:%Y-%m-%dT%H:%M:%SZ}",
     }
 
 

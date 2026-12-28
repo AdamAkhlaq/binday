@@ -90,6 +90,30 @@ There are two AWS profiles. `binday-admin` is your own sign-in, used only to set
 4. Copy the `FunctionArn` it prints into `LAMBDA_ARN` in `.env`, then run `uv run binday package` and `npx ask-cli deploy` again.
 5. Say "Alexa, open bin day". This links your Echo and fills in the widget.
 
+## Trying things out
+
+These work when the council's website is down.
+
+Show made-up bins on the real widget, to see how a day will look. The day can be `today`, `tomorrow`, `passed` or a number of days:
+
+```bash
+uv run binday sample tomorrow green red black
+```
+
+Put the real dates back:
+
+```bash
+uv run binday sample off
+```
+
+Sample data is never saved, but it can stay on the widget until you turn it off. A successful daily update, tapping the widget or saying "Alexa, open bin day" can also replace it. If the Echo was switched off when you ran either command, run it again.
+
+Read a saved council response instead of the website. This one is made up, with its own settings. Leave out `--settings` for a response saved from your own council, and `--on` to use today's date, which only works until the first of its dates has passed:
+
+```bash
+uv run binday show --response tests/fixtures/council-response.json --settings tests/fixtures/council.env --on 2027-01-01
+```
+
 ## Making changes
 
 | After changing | Do this |
@@ -97,6 +121,7 @@ There are two AWS profiles. `binday-admin` is your own sign-in, used only to set
 | `.env` | `uv run binday sync-config` |
 | The code or `template.yaml` | `sam build && sam deploy` |
 | `access.yaml` | Repeat step 2 of "Set up access" |
+| The widget or full-screen design, in `documents.py` | `uv run binday documents`, then the next row for the widget or `sam build && sam deploy` for the full-screen view |
 | The widget | Increase `version` in its `manifest.json`, upload the skill and install the widget again |
 
 Your sign-in lasts up to 12 hours. The widget keeps updating after it expires, or if you sign out:
