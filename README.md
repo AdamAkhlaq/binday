@@ -7,8 +7,8 @@ A home screen widget for the Amazon Echo Show that tells you when your next bin 
 My council publishes collection dates, but only behind a form on its website. An Echo Show is already on all day, so binday puts the answer there.
 
 - **At a glance:** the widget shows the next collection with a picture of each bin. It turns yellow the day before, and stays up until the end of collection day.
-- **By voice:** say "Alexa, open bin day" and Alexa tells you which bins are going out and when, with a full-screen view of every bin's next date.
-- **One bin at a time:** say "Alexa, ask bin day when the red bin goes out" to hear about just that bin.
+- **By voice:** say "Alexa, open bin day" and Alexa tells you which bins are going out and when, with a full-screen view of just that collection.
+- **One bin at a time:** say "Alexa, ask bin day when the red bin goes out" to hear about just that bin. The screen lists every bin with its own next date.
 - **In the terminal:** `uv run binday` prints the next collection.
 
 It's a private Alexa skill that runs on my own Amazon and AWS accounts. It isn't in the Alexa store.
@@ -29,7 +29,7 @@ It's a private Alexa skill that runs on my own Amazon and AWS accounts. It isn't
 **When I ask "Alexa, open bin day"**
 
 - **A:** The Echo Show passes the question to Alexa.
-- **B:** Alexa asks the same function, which answers with speech and a full-screen view of every bin.
+- **B:** Alexa asks the same function, which answers with speech and a full-screen view of the next collection.
 
 The [full system design](docs/system-design.png) also covers what happens when something breaks, and how it's deployed. Both drawings can be edited by opening their `.excalidraw` files from [docs](docs) in [Excalidraw](https://excalidraw.com).
 

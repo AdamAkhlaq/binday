@@ -174,9 +174,11 @@ def test_speaks_shows_and_updates_the_widget(world, request_event):
     response = skill.handler(request_event)["response"]
     assert "green bin is being collected tomorrow" in response["outputSpeech"]["text"]
     (directive,) = response["directives"]
+    assert directive["document"] == skill.FULLSCREEN
     schedule = directive["datasources"]["schedule"]
-    assert schedule["collection"]["date"] == "28 December"
-    assert world.pushed == [("user-1", {"collection": schedule["collection"]})]
+    assert shown(schedule) == ("28 December", ["Green Bin"])
+    # Exactly what the widget gets, so no list of every bin.
+    assert world.pushed == [("user-1", schedule)]
     assert world.state.user_id == "user-1"
 
 
@@ -260,16 +262,16 @@ def test_the_calendar_answers_everywhere_during_an_outage(world, with_calendar):
     )
     schedule = response["directives"][0]["datasources"]["schedule"]
     assert shown(schedule) == ("11 March", ["Green Bin", "Red Bin", "Black Bin"])
-    assert [(item["name"], item["date"]) for item in schedule["bins"]] == [
+    about_blue = ask_about("blue", screen=True)
+    assert "Thursday the 18th of March" in about_blue["outputSpeech"]["text"]
+    listed = about_blue["directives"][0]["datasources"]["schedule"]["bins"]
+    assert [(item["name"], item["date"]) for item in listed] == [
         ("Green Bin", "Thu 11 March"),
         ("Red Bin", "Thu 11 March"),
         ("Black Bin", "Thu 11 March"),
         ("Blue Bin", "Thu 18 March"),
     ]
-    assert "Thursday the 18th of March" in ask_about("blue")["outputSpeech"]["text"]
-    assert [content for _, content in world.pushed] == [
-        {"collection": schedule["collection"]}
-    ] * 2
+    assert [content for _, content in world.pushed] == [schedule] * 2
     # Only what the council's lookup says is ever saved.
     assert replace(world.state, shown=None) == storage.State("user-1")
 
@@ -822,6 +824,7 @@ def test_answers_about_one_bin_with_every_bin_on_screen(world):
     world.published = ROLLED_OVER
     response = ask_about("red", screen=True)
     (directive,) = response["directives"]
+    assert directive["document"] == skill.FULLSCREEN_LIST
     listed = directive["datasources"]["schedule"]["bins"]
     assert {item["name"] for item in listed} == {
         "Green Bin",
@@ -852,8 +855,10 @@ def test_known_dates_cover_every_bin_in_the_settings(config, collections):
 # Alexa can fit "when do I put the bins out" to a phrase meant for one bin.
 @pytest.mark.parametrize("said", ["bins", "next", "next bin", None])
 def test_a_question_about_no_bin_in_particular_gets_the_next_collection(world, said):
-    text = ask_about(said)["outputSpeech"]["text"]
+    response = ask_about(said, screen=True)
+    text = response["outputSpeech"]["text"]
     assert "green bin is being collected tomorrow" in text
+    assert response["directives"][0]["document"] == skill.FULLSCREEN
 
 
 def test_an_unknown_bin_gets_a_list_of_the_bins_it_knows(world):

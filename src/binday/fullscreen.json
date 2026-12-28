@@ -105,11 +105,6 @@
             "name": "act",
             "type": "boolean",
             "value": "${wait == 0 || wait == 1}"
-          },
-          {
-            "name": "count",
-            "type": "number",
-            "value": "${current ? Math.min(current.bins.length, 4) : 1}"
           }
         ],
         "backgroundColor": "${act ? '#FFD21F' : '#DCE6E8'}",
@@ -143,7 +138,7 @@
                       "fontFamily": "amazon-ember-display",
                       "fontSize": "${128 * s}",
                       "fontWeight": "700",
-                      "lineHeight": 1.0,
+                      "lineHeight": 1.15,
                       "maxLines": 1
                     },
                     {
@@ -163,89 +158,73 @@
                   "color": "@ink",
                   "fontSize": "${48 * s}",
                   "fontWeight": "700",
-                  "paddingTop": "${30 * s}"
+                  "paddingTop": "${43 * s}"
                 }
               ]
             },
             {
               "type": "Container",
               "direction": "row",
-              "wrap": "wrap",
               "justifyContent": "center",
+              "alignItems": "start",
               "width": "100%",
+              "display": "${current ? 'normal' : 'none'}",
               "bind": [
                 {
-                  "name": "rows",
+                  "name": "count",
                   "type": "number",
-                  "value": "${Math.ceil(schedule.bins.length / 4)}"
+                  "value": "${current ? current.bins.length : 1}"
                 },
                 {
-                  "name": "binHeight",
+                  "name": "slot",
                   "type": "number",
-                  "value": "${(rows == 1 ? 270 : 490 / rows - 107) * s}"
+                  "value": "${Math.min(320, 1168 / count) * s}"
                 }
               ],
-              "data": "${schedule.bins}",
+              "data": "${current.bins}",
               "item": {
                 "type": "Container",
-                "width": "${292 * s}",
-                "paddingLeft": "${8 * s}",
-                "paddingRight": "${8 * s}",
-                "paddingTop": "${8 * s}",
-                "paddingBottom": "${8 * s}",
-                "item": {
-                  "type": "Frame",
-                  "width": "100%",
-                  "grow": 1,
-                  "backgroundColor": "${data.isNext ? '#FFFFFF99' : 'transparent'}",
-                  "borderRadius": "${24 * s}",
-                  "item": {
-                    "type": "Container",
+                "alignItems": "center",
+                "display": "normal",
+                "width": "${slot}",
+                "paddingLeft": "${(count > 3 ? 12 : 20) * s}",
+                "paddingRight": "${(count > 3 ? 12 : 20) * s}",
+                "items": [
+                  {
+                    "type": "VectorGraphic",
+                    "source": "bin",
                     "width": "100%",
-                    "alignItems": "center",
-                    "paddingLeft": "${8 * s}",
-                    "paddingRight": "${8 * s}",
-                    "paddingTop": "${(rows == 1 ? 20 : 10) * s}",
-                    "paddingBottom": "${(rows == 1 ? 20 : 10) * s}",
-                    "items": [
-                      {
-                        "type": "VectorGraphic",
-                        "source": "bin",
-                        "width": "100%",
-                        "height": "${binHeight}",
-                        "scale": "best-fit",
-                        "lid": "${data.lid ? data.lid : '#8E979D'}",
-                        "body": "${data.lid == '#2E9E4F' ? '#1F7A3A' : '#465259'}",
-                        "ribs": "${data.lid == '#2E9E4F' ? '#3B9A58' : '#5B6971'}"
-                      },
-                      {
-                        "type": "Text",
-                        "text": "${data.name}",
-                        "color": "@ink",
-                        "fontSize": "${(rows == 1 ? 34 : 26) * s}",
-                        "fontWeight": "700",
-                        "lineHeight": 1.15,
-                        "textAlign": "center",
-                        "maxLines": "${rows == 1 ? 2 : 1}",
-                        "paddingTop": "${8 * s}",
-                        "width": "100%"
-                      },
-                      {
-                        "type": "Text",
-                        "text": "${data.date}",
-                        "color": "@inkSoft",
-                        "fontSize": "${(rows == 1 ? 30 : 24) * s}",
-                        "fontWeight": "500",
-                        "lineHeight": 1.2,
-                        "textAlign": "center",
-                        "maxLines": 1,
-                        "paddingTop": "${4 * s}",
-                        "width": "100%"
-                      }
-                    ]
+                    "height": "${(slot - 2 * (count > 3 ? 12 : 20) * s) * 1.4}",
+                    "scale": "best-fit",
+                    "align": "bottom",
+                    "lid": "${data.lid ? data.lid : '#8E979D'}",
+                    "body": "${data.lid == '#2E9E4F' ? '#1F7A3A' : '#465259'}",
+                    "ribs": "${data.lid == '#2E9E4F' ? '#3B9A58' : '#5B6971'}"
+                  },
+                  {
+                    "type": "Text",
+                    "text": "${data.name}",
+                    "color": "@ink",
+                    "fontSize": "${(count > 3 ? 30 : 34) * s}",
+                    "fontWeight": "700",
+                    "textAlign": "center",
+                    "maxLines": 2,
+                    "paddingTop": "${8 * s}",
+                    "width": "100%"
                   }
-                }
+                ]
               }
+            },
+            {
+              "type": "VectorGraphic",
+              "source": "bin",
+              "display": "${current ? 'none' : 'normal'}",
+              "width": "100%",
+              "height": "${392 * s}",
+              "scale": "best-fit",
+              "lid": "#8E979D",
+              "body": "#465259",
+              "ribs": "#5B6971"
             }
           ]
         }

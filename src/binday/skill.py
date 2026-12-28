@@ -11,7 +11,14 @@ from . import council, sample, storage, widget
 from .answer import known_collection, known_dates
 from .budget import Budget
 from .config import Config
-from .schedule import bin_list, bin_speech, display_data, names_a_bin, speech, today
+from .schedule import (
+    bin_speech,
+    display_data,
+    list_data,
+    names_a_bin,
+    speech,
+    today,
+)
 
 HELP = (
     "Ask me when the next bin day is, and I'll tell you which bins to put out. "
@@ -30,7 +37,10 @@ LIVE_LOOKUP_TIMEOUT = 2
 # it only leaves enough to save.
 TIME_TO_SAVE = 1.75
 TIME_TO_SAVE_AND_UPDATE_WIDGET = 2.25
-FULLSCREEN = json.loads(Path(__file__).with_name("fullscreen.json").read_text("utf-8"))
+FULLSCREEN, FULLSCREEN_LIST = (
+    json.loads(Path(__file__).with_name(name).read_text("utf-8"))
+    for name in ("fullscreen.json", "fullscreen_list.json")
+)
 
 log = logging.getLogger(__name__)
 logging.getLogger().setLevel(logging.INFO)
@@ -177,11 +187,13 @@ def show_schedule(
     config, state = loaded
     on = today()
     day = known_collection(config, state, on)
-    dates = known_dates(config, state, on)
     if names_a_bin(asked_about):
+        dates = known_dates(config, state, on)
         text = bin_speech(asked_about, dates, config.bin_names, on)
+        document, data = FULLSCREEN_LIST, list_data(dates, day, config.bin_names)
     else:
         text = speech(day, config.bin_names, on)
+        document, data = FULLSCREEN, display_data(day, config.bin_names)
     if APL not in system["device"].get("supportedInterfaces", {}):
         return respond(text, end=True)
     return respond(
@@ -190,13 +202,8 @@ def show_schedule(
             {
                 "type": f"{APL}.RenderDocument",
                 "token": "schedule",
-                "document": FULLSCREEN,
-                "datasources": {
-                    "schedule": {
-                        **display_data(day, config.bin_names),
-                        "bins": bin_list(dates, day, config.bin_names),
-                    }
-                },
+                "document": document,
+                "datasources": {"schedule": data},
             }
         ],
     )
