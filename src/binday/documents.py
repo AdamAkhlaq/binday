@@ -1,7 +1,7 @@
-"""The one source for the widget's and the full-screen view's APL documents.
+"""The one source for the widget's and the full-screen views' APL documents.
 
 Alexa needs each document whole, so anything they share is written once here and
-`uv run binday documents` builds both files.
+`uv run binday documents` builds every file.
 """
 
 import json
@@ -11,6 +11,7 @@ from .schedule import DEFAULT_LID, LID_COLOURS
 from .widget import KEY, NAMESPACE
 
 FULLSCREEN = Path("src/binday/fullscreen.json")
+FULLSCREEN_LIST = Path("src/binday/fullscreen_list.json")
 WIDGET = Path("skill-package/dataStorePackages/binday/documents/document.json")
 
 CALM = "#DCE6E8"
@@ -23,6 +24,8 @@ GREEN_BODY = "#1F7A3A"
 GREEN_RIBS = "#3B9A58"
 MAX_BINS = 4
 BINS_PER_ROW = 4
+# The widest a bin can be full screen and still leave room for a name on two lines.
+MAX_SLOT = 320
 
 BACKGROUND = f"${{act ? '{ACTION}' : '{CALM}'}}"
 HEADLINE = (
@@ -40,7 +43,11 @@ NOT_LINKED = "'Say “Alexa, open bin day” to load your dates'"
 def build() -> dict[Path, str]:
     return {
         path: json.dumps(document, indent=2, ensure_ascii=False) + "\n"
-        for path, document in ((FULLSCREEN, fullscreen()), (WIDGET, widget()))
+        for path, document in (
+            (FULLSCREEN, fullscreen()),
+            (FULLSCREEN_LIST, fullscreen_list()),
+            (WIDGET, widget()),
+        )
     }
 
 
@@ -75,7 +82,14 @@ def widget() -> dict:
                     "type": "TouchWrapper",
                     "width": "100vw",
                     "height": "100vh",
-                    "bind": _bindings(source, 328, 552),
+                    "bind": [
+                        *_bindings(source, 328, 552),
+                        _number(
+                            "count",
+                            "${current ? Math.min(current.bins.length, "
+                            f"{MAX_BINS}) : 1}}",
+                        ),
+                    ],
                     "accessibilityLabel": (
                         "${current ? 'Next bin collection, ' + current.weekday "
                         "+ ' ' + current.date : 'binday'}"
@@ -167,6 +181,25 @@ def _widget_layout() -> dict:
 
 
 def fullscreen() -> dict:
+    """The next collection and nothing else, like a large widget."""
+    return _fullscreen(
+        _fullscreen_headline(128, countdown_top=43), _next_bins(), _plain_bin()
+    )
+
+
+def fullscreen_list() -> dict:
+    """Every bin with its own next date, for a question about one bin.
+
+    The headline is still the next collection, which may not be the bin that was asked
+    about, so it says what it is.
+    """
+    return _fullscreen(
+        _fullscreen_headline(88, countdown_top=58, label="Next collection"),
+        _bin_list(),
+    )
+
+
+def _fullscreen(*items: dict) -> dict:
     return {
         **_header(),
         "settings": {"idleTimeout": 60000},
@@ -180,28 +213,25 @@ def fullscreen() -> dict:
                     "height": "100vh",
                     "bind": _bindings("schedule", 1280, 800),
                     "backgroundColor": BACKGROUND,
-                    "item": _fullscreen_layout(),
+                    "item": {
+                        "type": "Container",
+                        "width": "100%",
+                        "height": "100%",
+                        "justifyContent": "spaceBetween",
+                        "paddingLeft": "${56 * s}",
+                        "paddingRight": "${56 * s}",
+                        "paddingTop": "${48 * s}",
+                        "paddingBottom": "${48 * s}",
+                        "items": list(items),
+                    },
                 }
             ],
         },
     }
 
 
-def _fullscreen_layout() -> dict:
-    return {
-        "type": "Container",
-        "width": "100%",
-        "height": "100%",
-        "justifyContent": "spaceBetween",
-        "paddingLeft": "${56 * s}",
-        "paddingRight": "${56 * s}",
-        "paddingTop": "${48 * s}",
-        "paddingBottom": "${48 * s}",
-        "items": [_fullscreen_headline(), _bin_list()],
-    }
-
-
-def _fullscreen_headline() -> dict:
+def _fullscreen_headline(font_size: int, countdown_top: int, label: str = "") -> dict:
+    above = [_label(label)] if label else []
     return {
         "type": "Container",
         "direction": "row",
@@ -215,14 +245,15 @@ def _fullscreen_headline() -> dict:
                 "type": "Container",
                 "shrink": 1,
                 "items": [
+                    *above,
                     {
                         "type": "Text",
                         "text": HEADLINE,
                         "color": "@ink",
                         "fontFamily": "amazon-ember-display",
-                        "fontSize": "${128 * s}",
+                        "fontSize": f"${{{font_size} * s}}",
                         "fontWeight": "700",
-                        "lineHeight": 1.0,
+                        "lineHeight": 1.15,
                         "maxLines": 1,
                     },
                     {
@@ -242,18 +273,68 @@ def _fullscreen_headline() -> dict:
                 "color": "@ink",
                 "fontSize": "${48 * s}",
                 "fontWeight": "700",
-                "paddingTop": "${30 * s}",
+                "paddingTop": f"${{{countdown_top} * s}}",
             },
         ],
     }
 
 
-def _bin_list() -> dict:
-    """Every bin and its own next date, with the ones going out next on a panel.
+def _label(text: str) -> dict:
+    return {
+        "type": "Text",
+        "display": "${current ? 'normal' : 'none'}",
+        "text": text,
+        "color": "@inkSoft",
+        "fontSize": "${32 * s}",
+        "fontWeight": "700",
+        "lineHeight": 1.2,
+    }
 
-    This view is drawn once from the data sent with it, so it can use a `data` array
-    where the widget can't.
+
+def _next_bins() -> dict:
+    """The bins going out next, however many there are.
+
+    The full-screen views are drawn once from the data sent with them, so they can use
+    a `data` array where the widget can't.
     """
+    return {
+        "type": "Container",
+        "direction": "row",
+        "justifyContent": "center",
+        "alignItems": "start",
+        "width": "100%",
+        "display": "${current ? 'normal' : 'none'}",
+        "bind": [
+            _number("count", "${current ? current.bins.length : 1}"),
+            _number("slot", f"${{Math.min({MAX_SLOT}, 1168 / count) * s}}"),
+        ],
+        "data": "${current.bins}",
+        "item": _slot(
+            "data",
+            "normal",
+            gap="(count > 3 ? 12 : 20) * s",
+            font_size="(count > 3 ? 30 : 34) * s",
+        ),
+    }
+
+
+def _plain_bin() -> dict:
+    """Stands in for the bins when the next collection isn't known, as on the widget."""
+    return {
+        "type": "VectorGraphic",
+        "source": "bin",
+        "display": "${current ? 'none' : 'normal'}",
+        "width": "100%",
+        "height": "${392 * s}",
+        "scale": "best-fit",
+        "lid": DEFAULT_LID,
+        "body": BODY,
+        "ribs": RIBS,
+    }
+
+
+def _bin_list() -> dict:
+    """Every bin and its own next date, with the ones going out next on a panel."""
     return {
         "type": "Container",
         "direction": "row",
@@ -418,9 +499,6 @@ def _bindings(source: str, width: int, height: int) -> list[dict]:
         },
         _number("wait", "${current ? current.day - today : -1}"),
         {"name": "act", "type": "boolean", "value": "${wait == 0 || wait == 1}"},
-        _number(
-            "count", f"${{current ? Math.min(current.bins.length, {MAX_BINS}) : 1}}"
-        ),
     ]
 
 
@@ -437,15 +515,22 @@ def _detail(no_dates: str) -> str:
 def _slots(gap: str, font_size: str) -> list[dict]:
     # Fixed slots rather than APL's `data` array, which might not follow the
     # widget's live data when the number of bins changes.
-    return [_slot(index, gap, font_size) for index in range(MAX_BINS)]
+    return [
+        _slot(
+            f"current.bins[{index}]",
+            f"${{count > {index} ? 'normal' : 'none'}}",
+            gap,
+            font_size,
+        )
+        for index in range(MAX_BINS)
+    ]
 
 
-def _slot(index: int, gap: str, font_size: str) -> dict:
-    item = f"current.bins[{index}]"
+def _slot(item: str, display: str, gap: str, font_size: str) -> dict:
     return {
         "type": "Container",
         "alignItems": "center",
-        "display": f"${{count > {index} ? 'normal' : 'none'}}",
+        "display": display,
         "width": "${slot}",
         "paddingLeft": f"${{{gap}}}",
         "paddingRight": f"${{{gap}}}",

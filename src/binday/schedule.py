@@ -59,17 +59,32 @@ def lid_colour(name: str, council_name: str) -> str:
 
 
 def display_data(day: CollectionDay | None, names: Mapping[str, str]) -> dict:
+    """The next collection, for the widget and the full-screen view."""
     if day is None:
         return {"collection": {}}
+    bins = [_bin(council_name, names) for council_name in day.council_names]
+    return {"collection": {**_when(day), "bins": bins}}
+
+
+def list_data(
+    dates: Mapping[str, date | None],
+    day: CollectionDay | None,
+    names: Mapping[str, str],
+) -> dict:
+    """Every bin's next date, for the full-screen list, and when the next ones go."""
     return {
-        "collection": {
-            # Days since 1970 lets the device work out "today" and "tomorrow"
-            # itself, so they stay right even if an update is missed.
-            "day": (day.date - EPOCH).days,
-            "weekday": f"{day.date:%A}",
-            "date": f"{day.date.day} {day.date:%B}",
-            "bins": [_bin(council_name, names) for council_name in day.council_names],
-        }
+        "collection": _when(day) if day else {},
+        "bins": bin_list(dates, day, names),
+    }
+
+
+def _when(day: CollectionDay) -> dict:
+    return {
+        # Days since 1970 lets the device work out "today" and "tomorrow" itself, so
+        # they stay right even if an update is missed.
+        "day": (day.date - EPOCH).days,
+        "weekday": f"{day.date:%A}",
+        "date": f"{day.date.day} {day.date:%B}",
     }
 
 
@@ -78,7 +93,7 @@ def bin_list(
     day: CollectionDay | None,
     names: Mapping[str, str],
 ) -> list[dict]:
-    """Every bin for the full-screen view, soonest first and unknown dates last."""
+    """Every bin for the full-screen list, soonest first and unknown dates last."""
     return [
         {
             **_bin(council_name, names),

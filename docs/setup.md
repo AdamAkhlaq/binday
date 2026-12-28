@@ -130,7 +130,7 @@ There are two AWS profiles. `binday-admin` is your own sign-in, used only to set
    uv run binday deploy
    ```
 
-5. Say "Alexa, open bin day". This links your Echo and fills in the widget.
+5. Say "Alexa, open bin day". This links your Echo, fills in the widget and shows the next collection on the full screen. To see every bin with its next date, ask about one bin: "Alexa, ask bin day when the red bin goes out".
 
 ## Trying things out
 
@@ -162,7 +162,7 @@ uv run binday show --response tests/fixtures/council-response.json --settings te
 |---|---|
 | `.env`, the code or `template.yaml` | `uv run binday deploy` |
 | `access.yaml` | Repeat step 2 of "Set up access" |
-| The widget or full-screen design, in `documents.py` | `uv run binday documents`, then `uv run binday deploy`. If the widget changed, follow the next row instead of deploying straight away |
+| The widget or full-screen designs, in `documents.py` | `uv run binday documents`, then `uv run binday deploy`. If the widget changed, follow the next row instead of deploying straight away |
 | The bin picture or the widget's look | Redraw the gallery images, as below, then follow the next row |
 | The widget | Increase `version` in its `manifest.json`, run `uv run binday deploy` and install the widget again |
 

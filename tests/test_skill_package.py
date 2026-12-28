@@ -10,7 +10,7 @@ WIDGET = ROOT / "skill-package/dataStorePackages/binday"
 PUBLISHED = "https://raw.githubusercontent.com/AdamAkhlaq/binday/main/"
 # Alexa's .tpl files are JSON too.
 JSON_FILES = [
-    ROOT / "src/binday/fullscreen.json",
+    *sorted((ROOT / "src/binday").glob("*.json")),
     *sorted((ROOT / "skill-package").rglob("*.json")),
     *sorted((ROOT / "skill-package").rglob("*.tpl")),
 ]
