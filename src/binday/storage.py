@@ -15,6 +15,7 @@ STATE_PARAMETER = "/binday/state"
 # Every bin goes at least once a fortnight, so one that has gone longer than this
 # without a new date is suspended, like a garden bin over winter, not just late.
 LONGEST_CYCLE = timedelta(days=14)
+SAVE_TIMEOUT = 1
 
 
 @dataclass(frozen=True)
@@ -108,13 +109,20 @@ class State:
 
 
 @cache
-def client(attempts: int = 3):
+def client():
     # By default a stalled connection is given a minute, longer than the function has.
-    config = ClientConfig(
-        connect_timeout=1,
-        read_timeout=2,
-        retries={"mode": "standard", "total_max_attempts": attempts},
-    )
+    return _connect(read_timeout=2, attempts=3)
+
+
+@cache
+def saving_client():
+    # Alexa's reply has to wait for a save, so there's no time to try again.
+    return _connect(read_timeout=SAVE_TIMEOUT, attempts=1)
+
+
+def _connect(read_timeout: float, attempts: int):
+    retries = {"mode": "standard", "total_max_attempts": attempts}
+    config = ClientConfig(connect_timeout=1, read_timeout=read_timeout, retries=retries)
     return boto3.client("ssm", config=config)
 
 
@@ -132,8 +140,7 @@ def load_state() -> State:
 
 
 def save_state(state: State) -> None:
-    # Trying again could undo a newer save, if this one was left behind by its request.
-    client(attempts=1).put_parameter(
+    saving_client().put_parameter(
         Name=STATE_PARAMETER,
         Value=state.to_json(),
         Type="SecureString",

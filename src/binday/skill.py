@@ -34,11 +34,11 @@ APL = "Alexa.Presentation.APL"
 ANSWER_WITHIN = 5
 # Nobody is waiting for a reply, but the function itself is stopped after 30 seconds.
 FILL_NEW_WIDGET_WITHIN = 20
-# Leaves time to save the dates and update the widget.
-LIVE_LOOKUP_WITHIN = 3
-# Without saved dates there's no answer unless this works, so only leave time to save.
-ONLY_LOOKUP_WITHIN = 4
 LIVE_LOOKUP_TIMEOUT = 2
+# What a live lookup has to leave of that time. Without saved dates there's no answer
+# unless it works, so then it only leaves enough to save.
+TIME_TO_SAVE = 1.25
+TIME_TO_SAVE_AND_UPDATE_WIDGET = 2
 FULLSCREEN = json.loads(Path(__file__).with_name("fullscreen.json").read_text("utf-8"))
 
 log = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ logging.getLogger().setLevel(logging.INFO)
 # Lambda has more CPU while it starts than while it answers, so get this done early.
 if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
     storage.client()
-    storage.client(attempts=1)
+    storage.saving_client()
 
 
 def handler(event: dict, _context: object = None) -> dict:
@@ -87,20 +87,22 @@ def push(config: Config, state: storage.State, budget: Budget | None = None) -> 
     shown = widget.fingerprint(state.user_id, content)
     if state.shown not in (None, shown):
         # If the update's reply is lost, there's no telling what the widget has.
-        budget.spend(partial(save_shown, None))
-    send = partial(
-        widget.push, config, state.user_id, content, give_up_at=budget.ends_at
-    )
-    delivery = budget.spend(send)
+        save_shown(None, budget)
+    delivery = widget.push(config, state.user_id, content, budget=budget)
     if delivery is widget.Delivery.NOWHERE:
         log.warning("None of the user's devices have the widget installed")
     if delivery is widget.Delivery.EVERYWHERE and state.shown != shown:
-        budget.spend(partial(save_shown, shown))
+        save_shown(shown, budget)
 
 
-def save_shown(shown: str | None) -> None:
+def save_shown(shown: str | None, budget: Budget) -> None:
     # Reads the dates again, in case another request has saved newer ones.
-    storage.save_state(replace(storage.load_state(), shown=shown))
+    latest = budget.wait_for(storage.load_state)
+    save(replace(latest, shown=shown), budget)
+
+
+def save(state: storage.State, budget: Budget) -> None:
+    budget.finish(partial(storage.save_state, state), needs=storage.SAVE_TIMEOUT)
 
 
 def widget_content(config: Config, state: storage.State) -> dict:
@@ -209,8 +211,8 @@ def load_schedule(
     that's left, but mustn't cost the user an answer.
     """
     budget = Budget(FILL_NEW_WIDGET_WITHIN if new_widget else ANSWER_WITHIN)
-    config = budget.spend(storage.load_config)
-    saved = budget.spend(storage.load_state)
+    config = budget.wait_for(storage.load_config)
+    saved = budget.wait_for(storage.load_state)
     state = replace(saved, user_id=system["user"]["userId"])
     if new_widget:
         # Saved before the update, so that if it fails the next request tries again.
@@ -219,13 +221,15 @@ def load_schedule(
     if not state.is_fresh(on):
         with optional("look up the latest dates"):
             lookup = partial(council.fetch_collections, config, LIVE_LOOKUP_TIMEOUT)
-            at_most = (
-                LIVE_LOOKUP_WITHIN if state.is_complete(on) else ONLY_LOOKUP_WITHIN
+            leaving = (
+                TIME_TO_SAVE_AND_UPDATE_WIDGET
+                if state.is_complete(on)
+                else TIME_TO_SAVE
             )
-            state = state.with_collections(budget.spend(lookup, at_most))
+            state = state.with_collections(budget.wait_for(lookup, leaving))
     if state != saved:
         with optional("save the dates"):
-            budget.spend(partial(storage.save_state, state))
+            save(state, budget)
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
     if not (state.is_fresh(on) or state.is_complete(on)):

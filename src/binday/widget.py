@@ -1,26 +1,25 @@
 import json
 import logging
-import math
-import time
 from datetime import UTC, datetime, timedelta
 from enum import IntEnum
+from functools import partial
 from hashlib import sha256
-from http.client import HTTPException
+from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from .budget import Budget
 from .config import Config
 
 TOKEN_URL = "https://api.amazon.com/auth/o2/token"
-COMMANDS_URL = "https://api.eu.amazonalexa.com/v1/datastore/commands"
+COMMANDS_HOST = "api.eu.amazonalexa.com"
+COMMANDS_PATH = "/v1/datastore/commands"
 NAMESPACE = "binday"
 KEY = "schedule"
 # Shorter than the gap between scheduled updates, so an old update queued for an
 # offline Echo can never arrive after a newer one.
 RETRY_FOR = timedelta(hours=7)
 TIMEOUT = 2
-# Plenty for an update to be on its way, even if the reply takes longer.
-TIME_TO_SEND = 1
 
 log = logging.getLogger(__name__)
 
@@ -40,32 +39,41 @@ def push(
     user_id: str,
     content: dict,
     retry_for: timedelta = RETRY_FOR,
-    give_up_at: float = math.inf,
+    budget: Budget | None = None,
 ) -> Delivery:
-    """Send content to the user's widgets. NOWHERE if no device has the widget yet.
-
-    `give_up_at` is a time.monotonic() time. Nothing is sent just before it or later,
-    so that an update left behind by its request doesn't undo a newer one.
-    """
+    """Send content to the user's widgets. NOWHERE if no device has the widget yet."""
     if not (config.alexa_client_id and config.alexa_client_secret):
         raise WidgetError("ALEXA_CLIENT_ID and ALEXA_CLIENT_SECRET are not set")
+    commands = _commands(user_id, content, datetime.now(UTC) + retry_for)
     try:
-        token = _access_token(config)
-        if time.monotonic() > give_up_at - TIME_TO_SEND:
-            raise WidgetError("There was no time left to send the widget update")
-        response = _post_json(
-            COMMANDS_URL,
-            json.dumps(
-                _commands(user_id, content, datetime.now(UTC) + retry_for)
-            ).encode(),
-            {"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-        )
+        response = _send(config, commands, budget or Budget())
     except (OSError, HTTPException, ValueError, KeyError) as error:
         raise WidgetError(f"The widget update failed: {error}") from error
 
     outcomes = [result["type"] for result in response.get("results", [])]
     log.info("Widget update results: %s", outcomes)
     return _delivery(outcomes)
+
+
+def _send(config: Config, commands: dict, budget: Budget) -> dict:
+    # Sending is a step of its own, so that an update is either sent before Alexa's
+    # reply or not at all. Sent later, it could replace a newer one.
+    token = budget.wait_for(partial(_access_token, config))
+    connection = HTTPSConnection(COMMANDS_HOST, timeout=TIMEOUT)
+    budget.wait_for(connection.connect)
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+    body = json.dumps(commands).encode()
+    budget.finish(
+        partial(connection.request, "POST", COMMANDS_PATH, body, headers), needs=0
+    )
+    return budget.wait_for(partial(_read_reply, connection))
+
+
+def _read_reply(connection: HTTPSConnection) -> dict:
+    with connection.getresponse() as response:
+        if response.status >= 300:
+            raise HTTPException(f"HTTP {response.status} {response.reason}")
+        return json.load(response)
 
 
 def _delivery(outcomes: list[str]) -> Delivery:
@@ -106,9 +114,6 @@ def _access_token(config: Config) -> str:
         "scope": "alexa::datastore",
     }
     headers = {"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}
-    return _post_json(TOKEN_URL, urlencode(form).encode(), headers)["access_token"]
-
-
-def _post_json(url: str, data: bytes, headers: dict[str, str]) -> dict:
-    with urlopen(Request(url, data=data, headers=headers), timeout=TIMEOUT) as response:
-        return json.load(response)
+    request = Request(TOKEN_URL, data=urlencode(form).encode(), headers=headers)
+    with urlopen(request, timeout=TIMEOUT) as response:
+        return json.load(response)["access_token"]

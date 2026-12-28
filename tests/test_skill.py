@@ -1,9 +1,9 @@
 import json
+import threading
 import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from threading import Event
 
 import pytest
 from conftest import BLUE, GREEN, GREY, RED
@@ -51,12 +51,13 @@ def world(monkeypatch, config):
         widget_down = False
         delivery = widget.Delivery.EVERYWHERE
         saves = 0
-        # Things that never reply: "settings", "council", "save" or "widget".
+        # Things that never reply: "settings", "council" or "widget".
         stuck = ()
 
     world = World()
     world.pushed = []
-    test_over = Event()
+    test_over = threading.Event()
+    world.carry_on = test_over.set
 
     def reply(name):
         if name in world.stuck:
@@ -74,8 +75,8 @@ def world(monkeypatch, config):
             raise CouncilError("down")
         return world.published
 
-    def push(_config, user_id, content, give_up_at):
-        reply("widget")
+    def push(_config, user_id, content, budget):
+        budget.wait_for(lambda: reply("widget"))
         if world.widget_down:
             raise widget.WidgetError("down")
         world.pushed.append((user_id, content))
@@ -86,7 +87,6 @@ def world(monkeypatch, config):
         return config
 
     def save(state):
-        reply("save")
         world.saves += 1
         world.state = state
 
@@ -408,13 +408,12 @@ def test_asking_fills_a_new_widget_if_installing_it_did_not(world):
 @pytest.fixture
 def short_budget(monkeypatch):
     monkeypatch.setattr(skill, "ANSWER_WITHIN", 0.3)
-    monkeypatch.setattr(skill, "LIVE_LOOKUP_WITHIN", 0.1)
-    monkeypatch.setattr(skill, "ONLY_LOOKUP_WITHIN", 0.2)
+    monkeypatch.setattr(skill, "TIME_TO_SAVE_AND_UPDATE_WIDGET", 0.2)
+    monkeypatch.setattr(skill, "TIME_TO_SAVE", 0.1)
+    monkeypatch.setattr(storage, "SAVE_TIMEOUT", 0.05)
 
 
-@pytest.mark.parametrize(
-    "stuck", [["council"], ["save"], ["widget"], ["council", "save", "widget"]]
-)
+@pytest.mark.parametrize("stuck", [["council"], ["widget"], ["council", "widget"]])
 def test_answers_in_time_from_saved_dates_whatever_is_stuck(world, short_budget, stuck):
     world.state = saved_on(TODAY - timedelta(days=1))
     world.stuck = stuck
@@ -442,7 +441,7 @@ def test_a_stuck_council_leaves_time_to_link_an_echo_with_no_saved_dates(
 
 
 def test_waits_longer_for_the_council_when_there_are_no_saved_dates(world, monkeypatch):
-    monkeypatch.setattr(skill, "LIVE_LOOKUP_WITHIN", 0)
+    monkeypatch.setattr(skill, "TIME_TO_SAVE_AND_UPDATE_WIDGET", skill.ANSWER_WITHIN)
     assert "green bin" in ask()["outputSpeech"]["text"]
 
 
@@ -450,6 +449,27 @@ def test_filling_a_new_widget_can_take_longer_than_an_answer(world, monkeypatch)
     monkeypatch.setattr(skill, "ANSWER_WITHIN", 0)
     install()
     assert len(world.pushed) == 1
+
+
+def test_a_save_that_cannot_finish_in_time_is_not_started(world, monkeypatch):
+    monkeypatch.setattr(storage, "SAVE_TIMEOUT", skill.ANSWER_WITHIN)
+    assert "green bin" in ask()["outputSpeech"]["text"]
+    assert world.saves == 0
+
+
+def test_nothing_is_saved_or_sent_after_the_reply(world, short_budget):
+    world.state = saved_on(TODAY - timedelta(days=1))
+    world.stuck = ["council", "widget"]
+    before = set(threading.enumerate())
+    ask()
+    done = (world.saves, len(world.pushed))
+    # Lambda lets the work that was left behind carry on during a later request.
+    left_behind = set(threading.enumerate()) - before
+    assert len(left_behind) == 2
+    world.carry_on()
+    for thread in left_behind:
+        thread.join(5)
+    assert (world.saves, len(world.pushed)) == done
 
 
 def test_apologises_in_time_when_the_settings_are_stuck(world, short_budget):

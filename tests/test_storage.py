@@ -52,16 +52,8 @@ def test_not_settled_by_dates_from_an_earlier_day():
     assert not state.is_settled(TODAY)
 
 
-def test_a_late_save_is_not_retried_over_a_newer_one(monkeypatch):
-    saves = []
-
-    class Client:
-        def __init__(self, attempts=3):
-            self.attempts = attempts
-
-        def put_parameter(self, **_options):
-            saves.append(self.attempts)
-
-    monkeypatch.setattr(storage, "client", Client)
-    storage.save_state(State())
-    assert saves == [1]
+def test_a_save_keeps_to_its_time_limit(monkeypatch):
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-west-2")
+    config = storage.saving_client.__wrapped__().meta.config
+    assert config.read_timeout == storage.SAVE_TIMEOUT
+    assert config.retries["total_max_attempts"] == 1
