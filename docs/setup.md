@@ -105,10 +105,11 @@ There are two AWS profiles. `binday-admin` is your own sign-in, used only to set
 
 `uv run binday deploy` does these steps in order, and stops if one fails:
 
-1. Saves your settings to AWS, like `uv run binday sync-config`.
-2. Builds and deploys the function, like `sam build && sam deploy`.
-3. Looks up the function's address on AWS.
-4. Builds the skill with that address and uploads it, like `uv run binday package` and `npx ask-cli deploy`.
+1. Builds the function, like `sam build`.
+2. Saves your settings to AWS, like `uv run binday sync-config`.
+3. Deploys the function, like `sam deploy`.
+4. Looks up the function's address on AWS.
+5. Builds the skill with that address and uploads it, like `uv run binday package` and `npx ask-cli deploy`.
 
 It's safe to run again after fixing a problem. If you ever run `uv run binday package` yourself, first copy the function's address into `LAMBDA_ARN` in `.env`. Without it, uploading the skill disconnects it from the function. `sam deploy` prints the address as `FunctionArn`.
 
@@ -122,4 +123,21 @@ The widget keeps updating after your sign-in expires, or if you sign out:
 
 ```bash
 aws logout --profile binday-admin
+```
+
+### Using a new copy
+
+The Alexa command line tool remembers which skill is yours in `.ask/ask-states.json`, which isn't in Git. Without that file it would create a second skill, so `uv run binday deploy` stops first. If you've made a new copy of this project, copy `.env` and the `.ask` folder from the old one.
+
+If you no longer have the `.ask` folder, create `.ask/ask-states.json` with your own skill ID:
+
+```json
+{
+  "askcliStatesVersion": "2020-03-31",
+  "profiles": {
+    "default": {
+      "skillId": "amzn1.ask.skill.your-id"
+    }
+  }
+}
 ```

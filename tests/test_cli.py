@@ -10,14 +10,16 @@ from binday import cli
 from binday.config import REQUIRED
 
 ARN = "arn:aws:lambda:eu-west-2:123456789012:function:binday"
+SKILL_ID = "amzn1.ask.skill.test"
 SKILL_PACKAGE = Path(__file__).parent.parent / "skill-package"
 STEPS = [
-    ("aws", "ssm", "put-parameter"),
     ("sam", "build"),
+    ("aws", "ssm", "put-parameter"),
     ("sam", "deploy", "--profile"),
     ("aws", "cloudformation", "describe-stacks"),
     ("npx", "ask-cli", "deploy"),
 ]
+SYNC = STEPS[1]
 
 
 class FakeCommands:
@@ -49,12 +51,19 @@ def commands(monkeypatch):
 @pytest.fixture
 def project(monkeypatch, tmp_path):
     shutil.copytree(SKILL_PACKAGE, tmp_path / "skill-package")
+    link_skill(tmp_path, SKILL_ID)
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
 
+def link_skill(folder, skill_id):
+    states = folder / ".ask/ask-states.json"
+    states.parent.mkdir(exist_ok=True)
+    states.write_text(json.dumps({"profiles": {"default": {"skillId": skill_id}}}))
+
+
 def write_env(folder, **extra):
-    values = dict.fromkeys(REQUIRED, "secret") | extra
+    values = dict.fromkeys(REQUIRED, "secret") | {"ALEXA_SKILL_ID": SKILL_ID} | extra
     lines = [f"{key}='{value}'" for key, value in values.items()]
     (folder / ".env").write_text("\n".join(lines), "utf-8")
 
@@ -97,6 +106,37 @@ def test_deploy_never_uses_the_default_aws_profile(monkeypatch, commands, projec
         assert not any("secret" in argument for argument in command)
 
 
+def test_deploy_passes_on_the_skill_id(monkeypatch, commands, project):
+    write_env(project)
+
+    run_cli(monkeypatch, "deploy")
+
+    [command] = [command for command, _ in commands.calls if command[1] == "deploy"]
+    assert f"SkillId={SKILL_ID}" in command
+
+
+def test_deploy_needs_a_skill_id(monkeypatch, commands, project):
+    write_env(project, ALEXA_SKILL_ID="")
+
+    with pytest.raises(SystemExit, match="Missing settings: ALEXA_SKILL_ID"):
+        run_cli(monkeypatch, "deploy")
+
+    assert commands.steps == []
+
+
+@pytest.mark.parametrize("linked", [None, "amzn1.ask.skill.other"])
+def test_deploy_never_creates_a_second_skill(monkeypatch, commands, project, linked):
+    write_env(project)
+    link_skill(project, linked)
+    if linked is None:
+        shutil.rmtree(project / ".ask")
+
+    with pytest.raises(SystemExit, match="isn't linked to the skill"):
+        run_cli(monkeypatch, "deploy")
+
+    assert commands.steps == []
+
+
 @pytest.mark.parametrize("step", STEPS)
 def test_deploy_stops_at_the_first_failure(monkeypatch, commands, project, step):
     write_env(project)
@@ -122,7 +162,7 @@ def test_deploy_stops_without_a_function_arn(monkeypatch, commands, project, out
 
 def test_says_which_command_is_missing(monkeypatch, commands, project):
     write_env(project)
-    commands.errors[STEPS[0]] = FileNotFoundError()
+    commands.errors[SYNC] = FileNotFoundError()
 
     with pytest.raises(SystemExit, match="`aws` command isn't installed"):
         run_cli(monkeypatch, "sync-config")
@@ -130,7 +170,7 @@ def test_says_which_command_is_missing(monkeypatch, commands, project):
 
 def test_failed_aws_commands_suggest_signing_in(monkeypatch, commands, project):
     write_env(project)
-    commands.errors[STEPS[0]] = subprocess.CalledProcessError(255, "aws")
+    commands.errors[SYNC] = subprocess.CalledProcessError(255, "aws")
 
     with pytest.raises(SystemExit, match="aws login --profile binday-admin"):
         run_cli(monkeypatch, "sync-config")

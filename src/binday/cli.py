@@ -12,8 +12,10 @@ from .council import CouncilError, fetch_collections
 from .deployment import (
     PROFILE,
     CommandError,
+    build_function,
     deploy_function,
     function_arn,
+    linked_skill_id,
     run,
     upload_skill,
 )
@@ -89,8 +91,12 @@ def sync_config(env: dict[str, str | None]) -> None:
 
 
 def deploy(env: dict[str, str | None]) -> None:
+    Config.from_mapping(env)
+    skill_id = linked_skill_id(env)
+    # Built first, so that a failed build leaves everything on AWS as it was.
+    build_function()
     sync_config(env)
-    deploy_function()
+    deploy_function(skill_id)
     package(env | {"LAMBDA_ARN": function_arn()})
     upload_skill()
     print("Deployed binday to AWS and Alexa")

@@ -1,7 +1,12 @@
 """The commands that put binday on AWS and Alexa."""
 
+import json
 import subprocess
+from collections.abc import Mapping
 from itertools import takewhile
+from pathlib import Path
+
+from .config import ConfigError
 
 # Never the default profile, which may belong to another AWS account.
 PROFILE = "binday"
@@ -29,10 +34,38 @@ def run(*command: str, **options) -> subprocess.CompletedProcess:
         ) from error
 
 
-def deploy_function() -> None:
+def linked_skill_id(env: Mapping[str, str | None]) -> str:
+    """The skill ID in .env, once it's known to be the one ask-cli will update.
+
+    ask-cli creates a new skill if its own file, which isn't in Git, has no ID.
+    """
+    skill_id = env.get("ALEXA_SKILL_ID")
+    if not skill_id:
+        raise ConfigError("Missing settings: ALEXA_SKILL_ID")
+    try:
+        states = json.loads(Path(".ask/ask-states.json").read_text("utf-8"))
+        linked = states["profiles"]["default"]["skillId"]
+    except OSError, ValueError, KeyError, TypeError:
+        linked = None
+    if linked != skill_id:
+        raise CommandError(
+            "This folder isn't linked to the skill in ALEXA_SKILL_ID, so uploading "
+            'could change the wrong one. See "Using a new copy" in docs/setup.md'
+        )
+    return skill_id
+
+
+def build_function() -> None:
     run("sam", "build")
-    # Without the last option, having nothing new to deploy counts as a failure.
-    run("sam", "deploy", "--profile", PROFILE, "--no-fail-on-empty-changeset")
+
+
+def deploy_function(skill_id: str) -> None:
+    run(
+        *("sam", "deploy", "--profile", PROFILE),
+        *("--parameter-overrides", f"SkillId={skill_id}"),
+        # Otherwise, having nothing new to deploy counts as a failure.
+        "--no-fail-on-empty-changeset",
+    )
 
 
 def function_arn() -> str:
