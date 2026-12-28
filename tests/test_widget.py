@@ -1,6 +1,6 @@
 import io
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from http.client import IncompleteRead
 from urllib.parse import parse_qs
 
@@ -52,3 +52,10 @@ def test_push_wraps_network_errors(config, monkeypatch, error):
     monkeypatch.setattr(widget, "urlopen", fail)
     with pytest.raises(widget.WidgetError):
         widget.push(config, "user-1", {})
+
+
+def test_push_can_give_up_sooner(config, requests):
+    sent, _ = requests
+    widget.push(config, "user-1", {}, timedelta(minutes=5))
+    until = json.loads(sent[-1].data)["attemptDeliveryUntil"]
+    assert datetime.fromisoformat(until) <= datetime.now(UTC) + timedelta(minutes=5)

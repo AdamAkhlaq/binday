@@ -79,8 +79,9 @@ uv run ruff check . && uv run ruff format --check .
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
 | `src/binday/storage.py` | Saves the dates and reads the settings |
 | `src/binday/widget.py` | Sends dates to the widget |
-| `src/binday/fullscreen.json` | Full-screen design |
-| `skill-package/` | Alexa skill settings, phrases and widget design |
+| `src/binday/documents.py` | The widget and full-screen designs. `uv run binday documents` builds their JSON files |
+| `src/binday/sample.py` | Shows made-up bins on the widget |
+| `skill-package/` | Alexa skill settings, phrases and the built widget design |
 | `template.yaml` | The app on AWS: function, timer and logs |
 | `access.yaml` | Permissions on AWS |
 
