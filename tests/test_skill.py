@@ -428,6 +428,38 @@ def test_asking_repairs_a_widget_that_missed_its_update(world):
     assert len(world.pushed) == 1
 
 
+@pytest.mark.parametrize("problem", ["removed", "down"])
+def test_a_question_fills_a_widget_that_missed_a_repeated_update(world, problem):
+    ask()
+    world.widget_down = problem == "down"
+    if problem == "removed":
+        world.delivery = widget.Delivery.NOWHERE
+    ask()
+    world.widget_down = False
+    world.delivery = widget.Delivery.EVERYWHERE
+    world.pushed.clear()
+    ask_when()
+    assert len(world.pushed) == 1
+
+
+def test_an_unconfirmed_update_is_forgotten_even_if_the_first_try_fails(
+    world, monkeypatch
+):
+    world.state = replace(saved_on(TODAY), shown="an older update")
+    world.widget_down = True
+    save, tries = storage.save_state, []
+
+    def save_second_time(state):
+        tries.append(state)
+        if len(tries) == 1:
+            raise RuntimeError("Parameter Store is broken")
+        save(state)
+
+    monkeypatch.setattr(storage, "save_state", save_second_time)
+    ask_when()
+    assert world.state.shown is None
+
+
 def test_asking_repairs_one_of_several_widgets_that_missed_its_update(world):
     world.delivery = widget.Delivery.SOMEWHERE
     ask_when()

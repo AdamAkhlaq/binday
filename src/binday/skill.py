@@ -86,12 +86,17 @@ def push(
     if state.shown not in (None, shown):
         # If the update's reply is lost, there's no telling what the widget has.
         with optional("clear the record of the last widget update"):
-            save(replace(state, shown=None), budget, linking=linking)
-    delivery = widget.push(config, state.user_id, content, budget=budget)
+            state = save(replace(state, shown=None), budget, linking=linking)
+    received = None
+    try:
+        delivery = widget.push(config, state.user_id, content, budget=budget)
+        if delivery is widget.Delivery.EVERYWHERE:
+            received = shown
+    finally:
+        if state.shown != received:
+            save(replace(state, shown=received), budget, linking=linking)
     if delivery is widget.Delivery.NOWHERE:
         log.warning("None of the user's devices have the widget installed")
-    if delivery is widget.Delivery.EVERYWHERE and state.shown != shown:
-        save(replace(state, shown=shown), budget, linking=linking)
 
 
 def save(
