@@ -53,7 +53,7 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 ## Limitations
 
-- The council lookup isn't an official API, and it could change without notice. It's configured through `.env`, but it will only suit councils whose websites use the same kind of form.
+- The council lookup isn't an official API, and it could change without notice. It's configured through `.env`, but it will only suit councils whose websites use the same kind of form. [Could anyone else use binday?](docs/other-councils.md) covers what wider support would take.
 - Alexa widgets need an Echo Show, and this one has only been used on an Echo Show 8 (3rd generation) set to English (United Kingdom).
 
 ## Run it yourself
