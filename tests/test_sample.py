@@ -56,6 +56,15 @@ def test_shows_made_up_bins(echo, days):
     assert [item["name"] for item in collection["bins"]] == ["Red Bin", "Food Caddy"]
 
 
+def test_opening_the_skill_replaces_made_up_bins(echo, monkeypatch):
+    saved = []
+    monkeypatch.setattr(storage, "save_state", saved.append)
+    echo.state = replace(SAVED, shown="the real dates")
+    skill.handler({"task": "sample", "days": 1, "bins": ["red"]})
+    # The skill updates a widget it doesn't know to be up to date.
+    assert saved == [SAVED]
+
+
 def test_puts_the_saved_dates_back_without_the_council(echo):
     skill.handler({"task": "clear-sample"})
     [(_, collection)] = echo.pushed

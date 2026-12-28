@@ -46,7 +46,7 @@ strict = true
 disable_error_code = ["type-arg", "no-any-return"]
 
 [[tool.mypy.overrides]]
-module = "boto3"
+module = ["boto3", "botocore.*"]
 ignore_missing_imports = true
 
 # These errors were there before type checking was. Remove each entry once its

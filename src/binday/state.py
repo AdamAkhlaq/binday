@@ -3,7 +3,7 @@ that the terminal command can use it."""
 
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 
 from .council import Collection
@@ -19,6 +19,8 @@ class State:
     user_id: str | None = None
     fetched_at: datetime | None = None
     collections: tuple[Collection, ...] = ()
+    # Fingerprint of the last update the widget took, or None if that isn't known.
+    shown: str | None = None
 
     @property
     def fetched_on(self) -> date | None:
@@ -73,7 +75,20 @@ class State:
         due_today = {
             item for item in self.collections if self.is_fresh(on) and item.date == on
         }
-        return State(self.user_id, now, tuple(sorted(due_today.union(collections))))
+        return replace(
+            self,
+            fetched_at=now,
+            collections=tuple(sorted(due_today.union(collections))),
+            shown=None,
+        )
+
+    def with_newer_dates(self, other: State) -> State:
+        """This state, but with the other one's dates if they were fetched later."""
+        if other.fetched_at is None:
+            return self
+        if self.fetched_at and self.fetched_at >= other.fetched_at:
+            return self
+        return replace(self, fetched_at=other.fetched_at, collections=other.collections)
 
     def to_json(self) -> str:
         return json.dumps(
@@ -84,6 +99,7 @@ class State:
                     [item.date.isoformat(), item.council_name]
                     for item in self.collections
                 ],
+                "shown": self.shown,
             }
         )
 
@@ -98,4 +114,5 @@ class State:
                 Collection(date.fromisoformat(day), name)
                 for day, name in data["collections"]
             ),
+            data.get("shown"),
         )
