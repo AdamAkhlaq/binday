@@ -38,9 +38,11 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 **The widget does its own counting.** The function sends a date, never the word "tomorrow". If the internet, AWS or the council's website is down, the countdown carries on and the widget still turns yellow on the right day.
 
-**It never shows half an answer.** The council only gives each bin's next date. Once a collection has passed, old data can't say which bins come after it, so the widget says it's waiting for new dates instead of guessing.
+**It never shows half an answer.** The council only gives each bin's last and next dates. If a bin's latest date has passed, the following collection could be missing that bin, so the widget says it's waiting for new dates instead of guessing. A bin that had already gone more than two weeks without a collection when the council was last asked, like a garden bin over winter, is treated as suspended and left out.
 
-**It asks the council once a day.** Two later runs only ask again if the first one failed, or if the council hadn't published a bin's next date yet. Dates can move around bank holidays, so asking less often could miss a change.
+**It can ride out a council outage.** On collection day the council moves each bin on to its next date, so binday saves those as soon as they appear. If the council's website then goes down, the widget and Alexa carry on from the saved dates until that next collection has passed.
+
+**It asks the council once a day.** Two later runs only ask again if the first one failed, if the council hadn't published a bin's next date yet, or if it's collection day and the dates after it aren't saved yet. Dates can move around bank holidays, so asking less often could miss a change.
 
 **Deploying code can't change permissions.** All the access rules are in [`access.yaml`](access.yaml), which only an administrator can deploy. Everyday deployments use a role that can update this one app and nothing else.
 
