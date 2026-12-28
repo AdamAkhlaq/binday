@@ -10,6 +10,43 @@ Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the un
 uv run binday
 ```
 
+### Add the council's calendar (optional)
+
+If your council also publishes a calendar for the year, binday can use it when the council's website is down. It suits a council that collects on the same weekday every week, with some bins going every week and two bins taking turns. The bins and dates here are made up:
+
+```bash
+CALENDAR_WEEKDAY=Thursday
+CALENDAR_EVERY_WEEK='["Garden bin (Green)", "Rubbish bin (Grey)"]'
+CALENDAR_ALTERNATE_WEEKS='{"Recycling bin (Blue)": "2027-03-04", "Paper bin (Red)": "2027-03-11"}'
+CALENDAR_MOVED='{
+  "2027-12-23": "2027-12-22",
+  "2027-12-30": "2028-01-04"
+}'
+CALENDAR_UNTIL=2028-01-20
+```
+
+| Setting | What to put |
+|---|---|
+| `CALENDAR_WEEKDAY` | The usual collection day |
+| `CALENDAR_EVERY_WEEK` | The bins that go every week |
+| `CALENDAR_ALTERNATE_WEEKS` | The two bins that take turns, each with any one of its usual collection dates. Don't use a date that was moved |
+| `CALENDAR_MOVED` | Collections that move, such as at Christmas, as `"usual date": "new date"`. Include any from the last few weeks. Leave it out if there are none |
+| `CALENDAR_UNTIL` | The last collection date you're sure of. The calendar isn't used after this |
+
+- Write dates as year-month-day, such as `2027-03-04`.
+- Use the council's own bin names, spelt exactly as they are in `BIN_NAMES`. If you've set `BIN_NAMES`, both must have the same bins.
+- Every setting except `CALENDAR_MOVED` is needed, or none at all.
+- **Choose `CALENDAR_UNTIL` with care.** If the council hasn't said what happens next Christmas, use the last collection before it. When the new dates are published, add them to `CALENDAR_MOVED` and choose a later date.
+- The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ.
+
+After changing or removing it, run `uv run binday sync-config`. Once binday is on your Echo, `uv run binday sample off` updates the widget straight away. If you've removed the calendar while the website is down, the widget needs this to clear a date that came from it.
+
+To check it, compare a few dates with the calendar. This only uses the calendar while the website is down or has no answer for that date:
+
+```bash
+uv run binday show --on 2027-12-24
+```
+
 ## 2. Put the widget on your Echo Show
 
 This step doesn't need AWS. The widget shows a placeholder until step 3.

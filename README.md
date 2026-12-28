@@ -40,7 +40,13 @@ There's no server and no database, and it should fit within AWS's free monthly a
 
 **It never shows half an answer.** The council only gives each bin's last and next dates. If a bin's latest date has passed, the following collection could be missing that bin, so the widget says it's waiting for new dates instead of guessing. A bin that had already gone more than two weeks without a collection when the council was last asked, like a garden bin over winter, is treated as suspended and left out.
 
-**It can ride out a council outage.** On collection day the council moves each bin on to its next date, so binday saves those as soon as they appear. If the council's website then goes down, the widget and Alexa carry on from the saved dates until that next collection has passed.
+**It falls back to the council's published calendar.** My council also publishes a calendar for the year, which I can copy into `.env`. binday uses it only when the saved dates can't give a whole answer. It's still the council's information, not a guess, and three rules keep it honest:
+
+- The website's dates win. If the two disagree, the difference is logged, and binday won't carry on with a calendar that didn't match the last dates from the website. It waits for new ones.
+- A calendar with settings or bins missing is refused, because it would give half an answer.
+- The calendar has a last date, and isn't used after it. Christmas collections move, and the usual pattern would be wrong until the council publishes the next set of changes.
+
+**It can ride out a council outage.** On collection day the council moves each bin on to its next date, so binday saves those as soon as they appear. If the council's website then goes down, the widget and Alexa carry on from the saved dates until that next collection has passed, and then from the calendar if there is one.
 
 **It asks the council once a day.** Two later runs only ask again if the first one failed, if the council hadn't published a bin's next date yet, or if it's collection day and the dates after it aren't saved yet. Dates can move around bank holidays, so asking less often could miss a change.
 
@@ -83,8 +89,11 @@ To update AWS and Alexa after a change, see [Making changes](docs/setup.md#makin
 | `src/binday/cli.py` | The `binday` commands |
 | `src/binday/deployment.py` | Runs the AWS, SAM and Alexa tools for `binday deploy` |
 | `src/binday/council.py` | Looks up collections on the council's website |
+| `src/binday/council_calendar.py` | Works out collections from the council's published calendar |
+| `src/binday/answer.py` | Decides what the next collection is, from the saved dates or the calendar |
 | `src/binday/schedule.py` | Groups bins by day and words the spoken answer |
 | `src/binday/skill.py` | Handles Alexa requests and scheduled updates |
+| `src/binday/state.py` | The saved dates, and whether they give a whole answer |
 | `src/binday/storage.py` | Saves the dates and reads the settings |
 | `src/binday/widget.py` | Sends dates to the widget |
 | `src/binday/documents.py` | The widget and full-screen designs. `uv run binday documents` builds their JSON files |

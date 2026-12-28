@@ -1,12 +1,14 @@
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from conftest import BLUE, GREEN, GREY, RED
+from conftest import BLUE, CALENDAR, GREEN, GREY, RED
 
-from binday import skill, storage, widget
+from binday import skill, state, storage, widget
 from binday.council import Collection, CouncilError
+from binday.council_calendar import Calendar
 
 SKILL_ID = "amzn1.ask.skill.test"
 TODAY = date(2026, 12, 27)
@@ -74,7 +76,7 @@ def world(monkeypatch, config):
     monkeypatch.setattr(skill.council, "fetch_collections", fetch)
     monkeypatch.setattr(skill.widget, "push", push)
     monkeypatch.setattr(skill, "today", lambda: world.today)
-    monkeypatch.setattr(storage, "datetime", Clock)
+    monkeypatch.setattr(state, "datetime", Clock)
     return world
 
 
@@ -189,6 +191,50 @@ def test_an_outage_shows_once_the_next_collection_has_passed(world):
     with pytest.raises(CouncilError):
         skill.handler({"task": "refresh"})
     assert world.pushed == []
+
+
+@pytest.fixture
+def with_calendar(monkeypatch, config):
+    config = replace(config, calendar=Calendar.from_mapping(CALENDAR))
+    monkeypatch.setattr(storage, "load_config", lambda: config)
+
+
+def test_the_calendar_answers_everywhere_during_an_outage(world, with_calendar):
+    world.council_down = True
+    world.today = date(2027, 3, 5)
+    response = ask()
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    assert response["outputSpeech"]["text"] == (
+        "Your green bin, red bin and black bin are being collected "
+        "on Thursday the 11th of March."
+    )
+    schedule = response["directives"][0]["datasources"]["schedule"]
+    assert shown(schedule) == ("11 March", ["Green Bin", "Red Bin", "Black Bin"])
+    assert [content for _, content in world.pushed] == [schedule] * 2
+    # Only what the council's lookup says is ever saved.
+    assert world.state == storage.State("user-1")
+
+
+def test_the_calendar_answers_when_a_bin_has_not_been_published(world, with_calendar):
+    world.today = date(2027, 3, 5)
+    world.published = [
+        *(Collection(date(2027, 3, 4), name) for name in (GREEN, BLUE, GREY)),
+        Collection(date(2027, 3, 11), RED),
+    ]
+    text = ask()["outputSpeech"]["text"]
+    assert "green bin, red bin and black bin" in text
+    assert world.lookups == 1
+
+
+def test_an_outage_shows_once_the_calendar_has_run_out(world, with_calendar):
+    world.council_down = True
+    world.today = date(2028, 1, 21)
+    assert ask()["outputSpeech"]["text"] == skill.UNAVAILABLE
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    # Sent even so, in case the widget still has a date from before a correction.
+    assert world.pushed == [("user-1", {"collection": {}})]
 
 
 def test_waits_when_the_council_has_not_published_every_bin(world):

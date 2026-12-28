@@ -197,6 +197,12 @@ def test_names_the_env_file_to_fix(monkeypatch, project):
     assert str(project / ".env") in str(stopped.value)
 
 
+def test_commands_work_without_boto3():
+    # It's only installed for development, and on Lambda.
+    check = "import sys; sys.modules['boto3'] = None; import binday.cli"
+    subprocess.run([sys.executable, "-c", check], check=True)
+
+
 def show_recording(monkeypatch, response, on):
     settings = FIXTURES / "council.env"
     options = ["--response", str(response), "--settings", str(settings), "--on", on]
