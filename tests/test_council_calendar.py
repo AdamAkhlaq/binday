@@ -76,6 +76,15 @@ def test_a_collection_moved_onto_another_takes_all_the_bins():
     assert next_day(moved, date(2027, 12, 20)) == (date(2027, 12, 30), together)
 
 
+def test_a_bin_has_the_usual_and_real_dates_of_only_its_own_collections():
+    moved = calendar(MOVED='{"2027-12-23": "2027-12-22", "2027-12-30": "2028-01-04"}')
+    assert moved.dates_for(RED, date(2027, 12, 16), date(2028, 1, 4)) == [
+        (date(2027, 12, 16), date(2027, 12, 16)),
+        (date(2027, 12, 30), date(2028, 1, 4)),
+    ]
+    assert moved.dates_for(RED, date(2027, 12, 17), date(2028, 1, 3)) == []
+
+
 def test_says_nothing_about_collections_after_its_last_date():
     ending = calendar(UNTIL="2027-12-16", MOVED="")
     assert next_day(ending, date(2027, 12, 16)) == (date(2027, 12, 16), RED_WEEK)

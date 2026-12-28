@@ -37,7 +37,7 @@ CALENDAR_UNTIL=2028-01-20
 - Use the council's own bin names, spelt exactly as they are in `BIN_NAMES`. Both must have the same bins, so that one you've missed or misspelt is noticed.
 - Every setting except `CALENDAR_MOVED` is needed, or none at all.
 - **Choose `CALENDAR_UNTIL` with care.** If the council hasn't said what happens next Christmas, use the last collection before it. When the new dates are published, add them to `CALENDAR_MOVED` and choose a later date.
-- The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ.
+- The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ. If `CALENDAR_MOVED` moves a collection, the website can have either its usual date or its new one, because it may not show the change yet.
 
 After changing or removing it, run `uv run binday sync-config`. Once binday is on your Echo, `uv run binday sample off` updates the widget straight away. If you've removed the calendar while the website is down, the widget needs this to clear a date that came from it.
 
