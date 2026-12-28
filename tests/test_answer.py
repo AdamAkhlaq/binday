@@ -120,6 +120,44 @@ def test_a_collection_not_yet_counted_on_the_day_is_not_a_disagreement(config):
     assert answer == CollectionDay(date(2027, 3, 18), BLUE_WEEK)
 
 
+def test_every_answer_agrees_when_the_council_is_halfway_through_moving_on(config):
+    # On collection day, the grey bin's next date has moved on and the green bin's
+    # hasn't been published.
+    dates = {
+        date(2027, 2, 25): RED_WEEK,
+        THURSDAY: [BLUE],
+        NEXT_THURSDAY: [RED, GREY],
+    }
+    state = saved(THURSDAY, dates)
+    answer = known_collection(config, state, THURSDAY)
+    assert answer == CollectionDay(THURSDAY, BLUE_WEEK)
+    assert known_dates(config, state, THURSDAY)[GREY] == THURSDAY
+
+
+def test_a_last_date_a_day_out_of_date_is_not_a_disagreement(config):
+    dates = {date(2027, 2, 25): RED_WEEK, THURSDAY: [BLUE], NEXT_THURSDAY: RED_WEEK}
+    state = saved(THURSDAY + timedelta(days=1), dates)
+    answer = known_collection(config, state, NEXT_THURSDAY + timedelta(days=1))
+    assert answer == CollectionDay(date(2027, 3, 18), BLUE_WEEK)
+
+
+@pytest.mark.parametrize(
+    "published",
+    [{}, {date(2028, 1, 4): [GREEN, GREY], date(2028, 1, 6): [BLUE]}],
+)
+def test_a_long_gap_at_christmas_does_not_look_like_a_suspended_bin(config, published):
+    # The red bin's usual fortnight ends on the 30th, which moves to the 4th.
+    moved = {
+        date(2027, 12, 23): date(2027, 12, 22),
+        date(2027, 12, 30): date(2028, 1, 4),
+    }
+    config = replace(config, calendar=replace(config.calendar, moved=moved))
+    new_years_eve = date(2027, 12, 31)
+    dates = {date(2027, 12, 16): [RED], date(2027, 12, 22): BLUE_WEEK, **published}
+    answer = known_collection(config, saved(new_years_eve, dates), new_years_eve)
+    assert answer == CollectionDay(date(2028, 1, 4), RED_WEEK)
+
+
 def test_waits_when_a_bin_has_missed_a_collection_the_calendar_expected(config):
     # The green bin's last date is too recent for it to count as suspended.
     dates = {

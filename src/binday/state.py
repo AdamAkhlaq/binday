@@ -44,7 +44,8 @@ class State:
         """
         if self.fetched_on is None:
             return False
-        return all(max(days) >= on for days in self.recent_dates().values())
+        dates = self.next_dates(on)
+        return all(dates[name] for name in self.active_bins())
 
     def next_dates(self, on: date) -> dict[str, date | None]:
         """Each bin's next date by the council's name for it, or None if not known."""
@@ -55,13 +56,14 @@ class State:
             for name in names
         }
 
-    def recent_dates(self) -> dict[str, set[date]]:
-        """Every bin's dates since a cycle before the lookup, so not suspended bins."""
-        dates: dict[str, set[date]] = {}
-        for item in self.collections:
-            if self.fetched_on and item.date >= self.fetched_on - LONGEST_CYCLE:
-                dates.setdefault(item.council_name, set()).add(item.date)
-        return dates
+    def active_bins(self) -> set[str]:
+        """The council's names for every bin that isn't suspended."""
+        if self.fetched_on is None:
+            return set()
+        overdue_since = self.fetched_on - LONGEST_CYCLE
+        return {
+            item.council_name for item in self.collections if item.date >= overdue_since
+        }
 
     def with_collections(self, collections: Iterable[Collection]) -> State:
         now = datetime.now(UTC)

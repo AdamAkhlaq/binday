@@ -46,7 +46,7 @@ class Config:
     calendar: Calendar | None = None
 
     def __post_init__(self) -> None:
-        if not (self.calendar and self.bin_names):
+        if self.calendar is None:
             return
         # The council's website may not be there to compare with, so this is the only
         # way to notice a bin that is misspelt or left out.

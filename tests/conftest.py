@@ -10,6 +10,7 @@ RED = "Paper bin (Red)"
 GREY = "Rubbish bin (Grey)"
 # A made-up calendar, on a different weekday from the made-up council dates.
 CALENDAR = {
+    "BIN_NAMES": json.dumps({name: name for name in (GREEN, BLUE, RED, GREY)}),
     "CALENDAR_WEEKDAY": "Thursday",
     "CALENDAR_EVERY_WEEK": json.dumps([GREEN, GREY]),
     "CALENDAR_ALTERNATE_WEEKS": json.dumps({BLUE: "2027-03-04", RED: "2027-03-11"}),

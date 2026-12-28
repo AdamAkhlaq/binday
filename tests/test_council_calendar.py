@@ -137,6 +137,7 @@ def test_mistakes_are_explained(key, value, message):
 @pytest.mark.parametrize(
     ("bins", "unmatched"),
     [
+        ([], ", ".join([GREEN, RED, BLUE, GREY])),
         ([GREEN, RED, GREY], BLUE),
         ([GREEN, BLUE, RED, GREY, "Food caddy"], "Food caddy"),
     ],

@@ -34,7 +34,7 @@ CALENDAR_UNTIL=2028-01-20
 | `CALENDAR_UNTIL` | The last collection date you're sure of. The calendar isn't used after this |
 
 - Write dates as year-month-day, such as `2027-03-04`.
-- Use the council's own bin names, spelt exactly as they are in `BIN_NAMES`. If you've set `BIN_NAMES`, both must have the same bins.
+- Use the council's own bin names, spelt exactly as they are in `BIN_NAMES`. Both must have the same bins, so that one you've missed or misspelt is noticed.
 - Every setting except `CALENDAR_MOVED` is needed, or none at all.
 - **Choose `CALENDAR_UNTIL` with care.** If the council hasn't said what happens next Christmas, use the last collection before it. When the new dates are published, add them to `CALENDAR_MOVED` and choose a later date.
 - The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ.
