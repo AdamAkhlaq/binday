@@ -51,7 +51,14 @@ class State:
         return not any(overdue_since <= day < on for day in latest.values())
 
     def with_collections(self, collections: Iterable[Collection]) -> State:
-        return State(self.user_id, datetime.now(UTC), tuple(collections))
+        now = datetime.now(UTC)
+        on = now.astimezone(TIMEZONE).date()
+        # Asking again on collection day mustn't lose the bins going out today, if
+        # the council moves a bin's next date on before it updates the last one.
+        due_today = {
+            item for item in self.collections if self.is_fresh(on) and item.date == on
+        }
+        return State(self.user_id, now, tuple(sorted(due_today.union(collections))))
 
     def to_json(self) -> str:
         return json.dumps(

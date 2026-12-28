@@ -20,10 +20,10 @@ NEXT_COLLECTION_DAY = date(2027, 1, 4)
 ROLLED_OVER = [
     Collection(date(2026, 12, 21), BLUE),
     Collection(COLLECTION_DAY, GREEN),
-    Collection(COLLECTION_DAY, GREY),
     Collection(COLLECTION_DAY, RED),
-    Collection(NEXT_COLLECTION_DAY, BLUE),
+    Collection(COLLECTION_DAY, GREY),
     Collection(NEXT_COLLECTION_DAY, GREEN),
+    Collection(NEXT_COLLECTION_DAY, BLUE),
     Collection(NEXT_COLLECTION_DAY, GREY),
     Collection(date(2027, 1, 11), RED),
 ]
@@ -285,6 +285,24 @@ def test_scheduled_refresh_asks_again_on_collection_day_until_the_dates_roll_ove
     assert world.lookups == 2
     assert world.state.collections == tuple(ROLLED_OVER)
     assert {shown(content)[0] for _, content in world.pushed} == {"28 December"}
+
+
+def test_asking_again_on_collection_day_keeps_the_bins_going_out_today(world):
+    world.today = COLLECTION_DAY
+    world.state = saved_on(COLLECTION_DAY)
+    # The green bin's next date has moved on, but its last date hasn't caught up.
+    world.published = [
+        Collection(date(2026, 12, 21), GREEN),
+        Collection(NEXT_COLLECTION_DAY, GREEN),
+        Collection(NEXT_COLLECTION_DAY, BLUE),
+    ]
+    skill.handler({"task": "refresh"})
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    skill.handler({"task": "refresh"})
+    assert [shown(content) for _, content in world.pushed] == [
+        ("28 December", ["Green Bin"]),
+        ("4 January", ["Green Bin", "Blue Bin"]),
+    ]
 
 
 def test_scheduled_refresh_does_not_keep_asking_about_a_suspended_bin(world):
