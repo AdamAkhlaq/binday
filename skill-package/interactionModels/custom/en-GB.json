@@ -10,7 +10,19 @@
             "when is the next bin day",
             "when is bin day",
             "when is my next collection",
+            "when is the next collection",
+            "when is the next bin collected",
+            "when is the next bin collection",
+            "when does the next bin go out",
+            "when the next bin goes out",
             "when do the bins go out",
+            "when the bins go out",
+            "when is the next bin",
+            "when is the bin collected",
+            "when are the bins collected",
+            "when do I put the bin out",
+            "when do I put the bins out",
+            "when do I put out the bins",
             "which bins go out",
             "which bin is it",
             "which bin is it this week",
@@ -19,13 +31,80 @@
             "is it bin day tomorrow"
           ]
         },
+        {
+          "name": "BinCollectionIntent",
+          "slots": [{ "name": "bin", "type": "BinType" }],
+          "samples": [
+            "when the {bin} bin goes out",
+            "when the {bin} goes out",
+            "when the {bin} bin is collected",
+            "when the {bin} is collected",
+            "when the {bin} bin is next collected",
+            "when the {bin} is next collected",
+            "when does the {bin} bin go out",
+            "when does the {bin} go out",
+            "when does my {bin} bin go out",
+            "when do I put the {bin} bin out",
+            "when do I put the {bin} out",
+            "when do I put out the {bin} bin",
+            "when do I put out the {bin}",
+            "when is the {bin} bin collected",
+            "when is the {bin} collected",
+            "when is the {bin} bin next collected",
+            "when is the {bin} next collected",
+            "when is the {bin} bin being collected",
+            "when is the {bin} being collected",
+            "when is the next {bin} bin collection",
+            "when is the next {bin} collection",
+            "when is my next {bin} collection",
+            "when is the {bin} bin",
+            "is the {bin} bin going out",
+            "does the {bin} bin go out this week",
+            "what about the {bin} bin",
+            "about the {bin} bin"
+          ]
+        },
         { "name": "AMAZON.HelpIntent", "samples": [] },
         { "name": "AMAZON.StopIntent", "samples": [] },
         { "name": "AMAZON.CancelIntent", "samples": [] },
         { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
         { "name": "AMAZON.FallbackIntent", "samples": [] }
       ],
-      "types": []
+      "types": [
+        {
+          "name": "BinType",
+          "values": [
+            { "name": { "value": "red" } },
+            { "name": { "value": "blue" } },
+            { "name": { "value": "green" } },
+            { "name": { "value": "black" } },
+            { "name": { "value": "brown" } },
+            { "name": { "value": "grey" } },
+            { "name": { "value": "purple" } },
+            { "name": { "value": "pink" } },
+            { "name": { "value": "orange" } },
+            { "name": { "value": "yellow" } },
+            { "name": { "value": "white" } },
+            { "name": { "value": "recycling" } },
+            { "name": { "value": "mixed recycling" } },
+            { "name": { "value": "rubbish" } },
+            { "name": { "value": "general waste" } },
+            { "name": { "value": "household waste" } },
+            { "name": { "value": "refuse" } },
+            { "name": { "value": "garden" } },
+            { "name": { "value": "garden waste" } },
+            { "name": { "value": "food" } },
+            { "name": { "value": "food waste" } },
+            { "name": { "value": "food caddy" } },
+            { "name": { "value": "paper" } },
+            { "name": { "value": "card" } },
+            { "name": { "value": "cardboard" } },
+            { "name": { "value": "glass" } },
+            { "name": { "value": "plastic" } },
+            { "name": { "value": "tins and cans" } }
+          ]
+        }
+      ]
     }
   }
 }
