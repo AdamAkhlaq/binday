@@ -1,6 +1,6 @@
-"""Draws the widget's icon and preview for the Widget Gallery.
+"""Draws the widget's icon and preview for the Widget Gallery, and the README's picture.
 
-Both come from the built widget design, so run this again whenever that changes:
+They all come from the widget design, so run this again whenever that changes:
 
     uv run --with playwright==1.63.0 --with font-source-sans-pro==0.0.1 \
         python scripts/widget_images.py
@@ -26,12 +26,32 @@ sys.path.append(str(ROOT / "tests"))
 from apl import children, evaluate  # noqa: E402
 
 IMAGES = ROOT / "docs/widget-gallery"
+README_IMAGE = ROOT / "docs/widget.png"
 # The sizes Amazon asks for, in pixels.
 ICON_SIZE = (450, 450)
 PREVIEW_SIZE = (328, 552)
 
 SAMPLE = CollectionDay(date(2027, 1, 11), ("Green Bin", "Red Bin", "Black Bin"))
 DAY_BEFORE = date(2027, 1, 10)
+
+# Each collection in the README's picture, and the day the widget is showing it.
+README_CARDS = (
+    (
+        CollectionDay(date(2027, 1, 4), ("Green Bin", "Blue Bin", "Black Bin")),
+        date(2026, 12, 31),
+    ),
+    (SAMPLE, DAY_BEFORE),
+    (
+        CollectionDay(date(2027, 1, 18), ("Green Bin", "Blue Bin", "Black Bin")),
+        date(2027, 1, 18),
+    ),
+)
+CARD_GAP = 24
+CARD_RADIUS = 16
+README_SIZE = (
+    len(README_CARDS) * (PREVIEW_SIZE[0] + CARD_GAP) - CARD_GAP,
+    PREVIEW_SIZE[1],
+)
 
 ALIGNMENT = {"start": "flex-start", "end": "flex-end", "spaceBetween": "space-between"}
 STYLES = {
@@ -69,15 +89,35 @@ def main() -> None:
         ):
             screenshot(browser, page(body), size, IMAGES / name)
             print(f"Drew {IMAGES / name}")
+        screenshot(
+            browser,
+            page(readme_cards()),
+            README_SIZE,
+            README_IMAGE,
+            scale=2,
+            transparent=True,
+        )
+        print(f"Drew {README_IMAGE}")
         browser.close()
 
 
-def screenshot(browser, html: str, size: tuple[int, int], path: Path) -> None:
+def screenshot(
+    browser,
+    html: str,
+    size: tuple[int, int],
+    path: Path,
+    *,
+    scale: int = 1,
+    transparent: bool = False,
+) -> None:
     width, height = size
-    tab = browser.new_page(viewport={"width": width, "height": height})
+    tab = browser.new_page(
+        viewport={"width": width, "height": height}, device_scale_factor=scale
+    )
     tab.set_content(html)
-    tab.evaluate("document.fonts.ready")
-    tab.screenshot(path=path)
+    for frame in tab.frames:
+        frame.evaluate("document.fonts.ready")
+    tab.screenshot(path=path, omit_background=transparent)
     tab.close()
 
 
@@ -95,9 +135,25 @@ def icon() -> str:
 
 
 def preview() -> str:
-    data = display_data(SAMPLE, {})
+    return widget(SAMPLE, DAY_BEFORE)
+
+
+def readme_cards() -> str:
+    # The widget fills its viewport, so each card needs a frame of its own.
+    width, height = PREVIEW_SIZE
+    cards = "".join(
+        f'<iframe srcdoc="{escape(page(widget(collection, on)))}" '
+        f'style="width:{width}px;height:{height}px;border:0;'
+        f'border-radius:{CARD_RADIUS}px"></iframe>'
+        for collection, on in README_CARDS
+    )
+    return f'<div style="display:flex;gap:{CARD_GAP}px">{cards}</div>'
+
+
+def widget(collection: CollectionDay, on: date) -> str:
+    data = display_data(collection, {})
     return component_page(
-        documents.widget(), {"StoredSchedule": data}, DAY_BEFORE, PREVIEW_SIZE
+        documents.widget(), {"StoredSchedule": data}, on, PREVIEW_SIZE
     )
 
 

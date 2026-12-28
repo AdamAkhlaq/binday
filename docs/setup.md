@@ -163,7 +163,7 @@ uv run binday show --response tests/fixtures/council-response.json --settings te
 | `.env`, the code or `template.yaml` | `uv run binday deploy` |
 | `access.yaml` | Repeat step 2 of "Set up access" |
 | The widget or full-screen designs, in `documents.py` | `uv run binday documents`, then `uv run binday deploy`. If the widget changed, follow the next row instead of deploying straight away |
-| The bin picture or the widget's look | Redraw the gallery images, as below, then follow the next row |
+| The bin picture or the widget's look | Redraw the images, as below, then follow the next row |
 | The widget | Increase `version` in its `manifest.json`, run `uv run binday deploy` and install the widget again |
 
 `uv run binday deploy` does these steps in order, and stops if one fails:
@@ -176,7 +176,7 @@ uv run binday show --response tests/fixtures/council-response.json --settings te
 
 It's safe to run again after fixing a problem. If you ever run `uv run binday package` yourself, first copy the function's address into `LAMBDA_ARN` in `.env`. Without it, uploading the skill disconnects it from the function. `sam deploy` prints the address as `FunctionArn`.
 
-The Widget Gallery's icon and preview are drawn from the widget design. To redraw them, download Chromium once:
+The Widget Gallery's icon and preview, and the picture at the top of the README, are drawn from the widget design with made-up bins and dates. To redraw all three, download Chromium once:
 
 ```bash
 uvx playwright@1.63.0 install chromium
@@ -186,7 +186,7 @@ uvx playwright@1.63.0 install chromium
 uv run --with playwright==1.63.0 --with font-source-sans-pro==0.0.1 python scripts/widget_images.py
 ```
 
-Amazon loads them from the `main` branch on GitHub, so push them there before you deploy.
+Amazon loads the icon and preview from the `main` branch on GitHub, so push them there before you deploy.
 
 Your sign-in lasts up to 12 hours. When it expires, sign in again:
 
