@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from botocore.awsrequest import AWSResponse
-from botocore.exceptions import ConnectionClosedError
+from botocore.exceptions import ConnectionClosedError, ConnectTimeoutError
 from conftest import BLUE, GREEN
 
 from binday import storage
@@ -73,8 +73,9 @@ def parameter_store(monkeypatch):
         answer = client.replies.pop(0)
         if isinstance(answer, Exception):
             raise answer
+        status = 500 if "__type" in answer else 200
         body = json.dumps(answer).encode()
-        return AWSResponse("", 200, {}, SimpleNamespace(stream=lambda: [body]))
+        return AWSResponse("", status, {}, SimpleNamespace(stream=lambda: [body]))
 
     client.meta.events.register("before-send.ssm", reply)
     monkeypatch.setattr(storage, "client", lambda: client)
@@ -82,11 +83,13 @@ def parameter_store(monkeypatch):
 
 
 CLOSED = ConnectionClosedError(endpoint_url="https://aws.example")
+SLOW = ConnectTimeoutError(endpoint_url="https://aws.example")
 
 
-def test_reading_survives_a_connection_that_closed_while_paused(parameter_store):
+@pytest.mark.parametrize("fault", [CLOSED, SLOW, {"__type": "InternalServerError"}])
+def test_reading_survives_a_brief_fault(parameter_store, fault):
     saved = {"Parameter": {"Value": State("user-1").to_json()}}
-    parameter_store.replies += [CLOSED, saved]
+    parameter_store.replies += [fault, saved]
     assert storage.load_state() == State("user-1")
 
 

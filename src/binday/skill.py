@@ -37,8 +37,8 @@ FILL_NEW_WIDGET_WITHIN = 20
 LIVE_LOOKUP_TIMEOUT = 2
 # What a live lookup has to leave of that time. Without saved dates there's no answer
 # unless it works, so then it only leaves enough to save.
-TIME_TO_SAVE = 1.25
-TIME_TO_SAVE_AND_UPDATE_WIDGET = 2
+TIME_TO_SAVE = 1.75
+TIME_TO_SAVE_AND_UPDATE_WIDGET = 2.25
 FULLSCREEN = json.loads(Path(__file__).with_name("fullscreen.json").read_text("utf-8"))
 
 log = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def refresh() -> None:
             if state.is_complete(on):
                 push(config, state)
             raise
-        storage.save_state(state)
+        state = save(state, Budget())
     push(config, state)
 
 
@@ -94,10 +94,16 @@ def push(config: Config, state: storage.State, budget: Budget | None = None) -> 
         save(replace(state, shown=shown), budget)
 
 
-def save(state: storage.State, budget: Budget) -> storage.State:
-    # Another request may have saved newer dates while this one was busy. Reading them
-    # also means the save has a working connection, so its time limit holds.
-    state = state.with_newer_dates(budget.wait_for(storage.load_state))
+def save(
+    state: storage.State, budget: Budget, *, linking: bool = False
+) -> storage.State:
+    # Another request may have saved newer dates, or linked an Echo, while this one was
+    # busy. Reading them also means the save has a working connection, so its time
+    # limit holds.
+    stored = budget.wait_for(storage.load_state, leaving=storage.TIMEOUT)
+    state = state.with_newer_dates(stored)
+    if stored.user_id and not linking:
+        state = replace(state, user_id=stored.user_id)
     budget.finish(partial(storage.save_state, state), needs=storage.TIMEOUT)
     return state
 
@@ -229,7 +235,7 @@ def load_schedule(
             state = state.with_collections(budget.wait_for(lookup, leaving))
     if state != saved:
         with optional("save the dates"):
-            state = save(state, budget)
+            state = save(state, budget, linking=True)
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
     if not (state.is_fresh(on) or state.is_complete(on)):

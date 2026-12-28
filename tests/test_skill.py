@@ -384,6 +384,28 @@ def test_a_slow_request_keeps_newer_dates_saved_meanwhile(
     assert shown(content) == ("28 December", ["Green Bin"])
 
 
+@pytest.mark.parametrize("busy_with", ["council", "widget"])
+def test_scheduled_refresh_keeps_an_echo_linked_meanwhile(
+    world, monkeypatch, busy_with
+):
+    def link(result):
+        def step(*_args, **_options):
+            world.state = replace(world.state, user_id="user-1")
+            return result
+
+        return step
+
+    world.state = storage.State("user-0")
+    if busy_with == "council":
+        monkeypatch.setattr(skill.council, "fetch_collections", link(COLLECTIONS))
+    else:
+        everywhere = widget.Delivery.EVERYWHERE
+        monkeypatch.setattr(skill.widget, "push", link(everywhere))
+    skill.handler({"task": "refresh"})
+    assert world.state.user_id == "user-1"
+    assert world.state.collections == tuple(COLLECTIONS)
+
+
 def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch):
     monkeypatch.setattr(storage, "load_state", lambda: storage.State())
     ask()

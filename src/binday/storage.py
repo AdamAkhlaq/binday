@@ -6,7 +6,7 @@ from functools import cache, partial
 
 import boto3
 from botocore.config import Config as ClientConfig
-from botocore.exceptions import HTTPClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from .config import CONFIG_PARAMETER, Config
 from .council import Collection
@@ -144,8 +144,9 @@ def _read(name: str) -> str:
     read = partial(client().get_parameter, Name=name, WithDecryption=True)
     try:
         response = read()
-    except HTTPClientError:
-        # The connection may have closed while Lambda had the function paused.
+    except BotoCoreError, ClientError:
+        # It may be a brief fault, or the connection may have closed while Lambda had
+        # the function paused.
         response = read()
     return response["Parameter"]["Value"]
 
