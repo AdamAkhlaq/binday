@@ -114,6 +114,14 @@ def intent(name):
     return event({"type": "IntentRequest", "intent": {"name": name}})
 
 
+def ask_about(said, *, screen=False):
+    slot = {"name": "bin"} if said is None else {"name": "bin", "value": said}
+    request = {"name": "BinCollectionIntent", "slots": {"bin": slot}}
+    return skill.handler(
+        event({"type": "IntentRequest", "intent": request}, screen=screen)
+    )["response"]
+
+
 @pytest.mark.parametrize(
     "request_event",
     [
@@ -128,7 +136,7 @@ def test_speaks_shows_and_updates_the_widget(world, request_event):
     (directive,) = response["directives"]
     schedule = directive["datasources"]["schedule"]
     assert schedule["collection"]["date"] == "28 December"
-    assert world.pushed == [("user-1", schedule)]
+    assert world.pushed == [("user-1", {"collection": schedule["collection"]})]
     assert world.state.user_id == "user-1"
 
 
@@ -332,6 +340,63 @@ def test_an_outage_keeps_the_saved_dates(world):
     with pytest.raises(CouncilError):
         skill.handler({"task": "refresh"})
     assert world.state == saved
+
+
+def test_answers_about_one_bin_without_a_screen(world):
+    world.published = ROLLED_OVER
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    assert ask_about("red") == {
+        "outputSpeech": {
+            "type": "PlainText",
+            "text": "Your red bin is being collected on Monday the 11th of January.",
+        },
+        "shouldEndSession": True,
+    }
+
+
+def test_answers_about_one_bin_with_every_bin_on_screen(world):
+    world.published = ROLLED_OVER
+    response = ask_about("red", screen=True)
+    (directive,) = response["directives"]
+    listed = directive["datasources"]["schedule"]["bins"]
+    assert {item["name"] for item in listed} == {
+        "Green Bin",
+        "Blue Bin",
+        "Red Bin",
+        "Black Bin",
+    }
+
+
+def test_one_bin_without_a_date_does_not_hide_the_others(world):
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    world.state = saved_on(world.today, GREEN_NOT_PUBLISHED)
+    assert ask_about("green")["outputSpeech"]["text"] == (
+        "The council hasn't published the next date for your green bin yet."
+    )
+    assert "Monday the 11th of January" in ask_about("red")["outputSpeech"]["text"]
+
+
+@pytest.mark.parametrize("collections", [ROLLED_OVER[4:], [SUSPENDED, *COLLECTIONS]])
+def test_known_dates_cover_every_bin_in_the_settings(config, collections):
+    # The council may give no dates at all for a bin, such as one that is suspended.
+    state = saved_on(NEXT_COLLECTION_DAY, collections)
+    known = skill.known_dates(config, state, NEXT_COLLECTION_DAY + timedelta(days=1))
+    assert set(known) == {GREEN, BLUE, RED, GREY}
+    assert known[GREEN] is None
+
+
+# Alexa can fit "when do I put the bins out" to a phrase meant for one bin.
+@pytest.mark.parametrize("said", ["bins", "next", "next bin", None])
+def test_a_question_about_no_bin_in_particular_gets_the_next_collection(world, said):
+    text = ask_about(said)["outputSpeech"]["text"]
+    assert "green bin is being collected tomorrow" in text
+
+
+def test_an_unknown_bin_gets_a_list_of_the_bins_it_knows(world):
+    assert ask_about("purple")["outputSpeech"]["text"] == (
+        "I don't know that bin. "
+        "I know about your green bin, blue bin, red bin and black bin."
+    )
 
 
 def test_rejects_other_skills(world):

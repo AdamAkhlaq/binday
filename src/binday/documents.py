@@ -15,7 +15,9 @@ WIDGET = Path("skill-package/dataStorePackages/binday/documents/document.json")
 
 CALM = "#DCE6E8"
 ACTION = "#FFD21F"
+PANEL = "#FFFFFF99"
 MAX_BINS = 4
+BINS_PER_ROW = 4
 
 BACKGROUND = f"${{act ? '{ACTION}' : '{CALM}'}}"
 HEADLINE = (
@@ -186,61 +188,140 @@ def _fullscreen_layout() -> dict:
         "width": "100%",
         "height": "100%",
         "justifyContent": "spaceBetween",
-        "paddingLeft": "${72 * s}",
-        "paddingRight": "${72 * s}",
-        "paddingTop": "${56 * s}",
-        "paddingBottom": "${52 * s}",
+        "paddingLeft": "${56 * s}",
+        "paddingRight": "${56 * s}",
+        "paddingTop": "${48 * s}",
+        "paddingBottom": "${48 * s}",
+        "items": [_fullscreen_headline(), _bin_list()],
+    }
+
+
+def _fullscreen_headline() -> dict:
+    return {
+        "type": "Container",
+        "direction": "row",
+        "justifyContent": "spaceBetween",
+        "alignItems": "start",
+        "width": "100%",
+        "paddingLeft": "${16 * s}",
+        "paddingRight": "${16 * s}",
         "items": [
             {
                 "type": "Container",
-                "direction": "row",
-                "justifyContent": "spaceBetween",
-                "alignItems": "start",
-                "width": "100%",
+                "shrink": 1,
                 "items": [
                     {
-                        "type": "Container",
-                        "shrink": 1,
-                        "items": [
-                            {
-                                "type": "Text",
-                                "text": HEADLINE,
-                                "color": "@ink",
-                                "fontFamily": "amazon-ember-display",
-                                "fontSize": "${128 * s}",
-                                "fontWeight": "700",
-                                "lineHeight": 1.0,
-                                "maxLines": 1,
-                            },
-                            {
-                                "type": "Text",
-                                "text": _detail(WAITING),
-                                "color": "@inkSoft",
-                                "fontSize": "${48 * s}",
-                                "fontWeight": "500",
-                                "lineHeight": 1.2,
-                                "paddingTop": "${8 * s}",
-                            },
-                        ],
+                        "type": "Text",
+                        "text": HEADLINE,
+                        "color": "@ink",
+                        "fontFamily": "amazon-ember-display",
+                        "fontSize": "${128 * s}",
+                        "fontWeight": "700",
+                        "lineHeight": 1.0,
+                        "maxLines": 1,
                     },
                     {
                         "type": "Text",
-                        "text": COUNTDOWN,
-                        "color": "@ink",
+                        "text": _detail(WAITING),
+                        "color": "@inkSoft",
                         "fontSize": "${48 * s}",
-                        "fontWeight": "700",
-                        "paddingTop": "${30 * s}",
+                        "fontWeight": "500",
+                        "lineHeight": 1.2,
+                        "paddingTop": "${8 * s}",
                     },
                 ],
             },
             {
-                "type": "Container",
-                "direction": "row",
-                "justifyContent": "center",
-                "alignItems": "start",
+                "type": "Text",
+                "text": COUNTDOWN,
+                "color": "@ink",
+                "fontSize": "${48 * s}",
+                "fontWeight": "700",
+                "paddingTop": "${30 * s}",
+            },
+        ],
+    }
+
+
+def _bin_list() -> dict:
+    """Every bin and its own next date, with the ones going out next on a panel.
+
+    This view is drawn once from the data sent with it, so it can use a `data` array
+    where the widget can't.
+    """
+    return {
+        "type": "Container",
+        "direction": "row",
+        "wrap": "wrap",
+        "justifyContent": "center",
+        "width": "100%",
+        "bind": [
+            _number("rows", f"${{Math.ceil(schedule.bins.length / {BINS_PER_ROW})}}"),
+            # What is left of each row's share of the height below the headline,
+            # after its text and spacing.
+            _number("binHeight", "${(rows == 1 ? 270 : 490 / rows - 107) * s}"),
+        ],
+        "data": "${schedule.bins}",
+        "item": {
+            "type": "Container",
+            "width": f"${{{1168 // BINS_PER_ROW} * s}}",
+            "paddingLeft": "${8 * s}",
+            "paddingRight": "${8 * s}",
+            "paddingTop": "${8 * s}",
+            "paddingBottom": "${8 * s}",
+            "item": {
+                "type": "Frame",
                 "width": "100%",
-                "items": _slots(gap="20 * s", font_size="34 * s"),
-                "bind": [_number("slot", "${(count == 4 ? 280 : 330) * s}")],
+                "grow": 1,
+                "backgroundColor": f"${{data.isNext ? '{PANEL}' : 'transparent'}}",
+                "borderRadius": "${24 * s}",
+                "item": _listed_bin(),
+            },
+        },
+    }
+
+
+def _listed_bin() -> dict:
+    return {
+        "type": "Container",
+        "width": "100%",
+        "alignItems": "center",
+        "paddingLeft": "${8 * s}",
+        "paddingRight": "${8 * s}",
+        "paddingTop": "${(rows == 1 ? 20 : 10) * s}",
+        "paddingBottom": "${(rows == 1 ? 20 : 10) * s}",
+        "items": [
+            {
+                "type": "VectorGraphic",
+                "source": "bin",
+                "width": "100%",
+                "height": "${binHeight}",
+                "scale": "best-fit",
+                "lid": "${data.lid}",
+            },
+            {
+                "type": "Text",
+                "text": "${data.name}",
+                "color": "@ink",
+                "fontSize": "${(rows == 1 ? 34 : 26) * s}",
+                "fontWeight": "700",
+                "lineHeight": 1.15,
+                "textAlign": "center",
+                "maxLines": "${rows == 1 ? 2 : 1}",
+                "paddingTop": "${8 * s}",
+                "width": "100%",
+            },
+            {
+                "type": "Text",
+                "text": "${data.date}",
+                "color": "@inkSoft",
+                "fontSize": "${(rows == 1 ? 30 : 24) * s}",
+                "fontWeight": "500",
+                "lineHeight": 1.2,
+                "textAlign": "center",
+                "maxLines": 1,
+                "paddingTop": "${4 * s}",
+                "width": "100%",
             },
         ],
     }

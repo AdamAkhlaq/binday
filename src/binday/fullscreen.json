@@ -108,10 +108,10 @@
           "width": "100%",
           "height": "100%",
           "justifyContent": "spaceBetween",
-          "paddingLeft": "${72 * s}",
-          "paddingRight": "${72 * s}",
-          "paddingTop": "${56 * s}",
-          "paddingBottom": "${52 * s}",
+          "paddingLeft": "${56 * s}",
+          "paddingRight": "${56 * s}",
+          "paddingTop": "${48 * s}",
+          "paddingBottom": "${48 * s}",
           "items": [
             {
               "type": "Container",
@@ -119,6 +119,8 @@
               "justifyContent": "spaceBetween",
               "alignItems": "start",
               "width": "100%",
+              "paddingLeft": "${16 * s}",
+              "paddingRight": "${16 * s}",
               "items": [
                 {
                   "type": "Container",
@@ -158,138 +160,80 @@
             {
               "type": "Container",
               "direction": "row",
+              "wrap": "wrap",
               "justifyContent": "center",
-              "alignItems": "start",
               "width": "100%",
-              "items": [
-                {
-                  "type": "Container",
-                  "alignItems": "center",
-                  "display": "${count > 0 ? 'normal' : 'none'}",
-                  "width": "${slot}",
-                  "paddingLeft": "${20 * s}",
-                  "paddingRight": "${20 * s}",
-                  "items": [
-                    {
-                      "type": "VectorGraphic",
-                      "source": "bin",
-                      "width": "100%",
-                      "height": "${(slot - 2 * 20 * s) * 1.4}",
-                      "scale": "best-fit",
-                      "align": "bottom",
-                      "lid": "${current.bins[0].lid ? current.bins[0].lid : '#8E979D'}"
-                    },
-                    {
-                      "type": "Text",
-                      "text": "${current.bins[0].name}",
-                      "color": "@ink",
-                      "fontSize": "${34 * s}",
-                      "fontWeight": "700",
-                      "textAlign": "center",
-                      "maxLines": 2,
-                      "paddingTop": "${8 * s}",
-                      "width": "100%"
-                    }
-                  ]
-                },
-                {
-                  "type": "Container",
-                  "alignItems": "center",
-                  "display": "${count > 1 ? 'normal' : 'none'}",
-                  "width": "${slot}",
-                  "paddingLeft": "${20 * s}",
-                  "paddingRight": "${20 * s}",
-                  "items": [
-                    {
-                      "type": "VectorGraphic",
-                      "source": "bin",
-                      "width": "100%",
-                      "height": "${(slot - 2 * 20 * s) * 1.4}",
-                      "scale": "best-fit",
-                      "align": "bottom",
-                      "lid": "${current.bins[1].lid ? current.bins[1].lid : '#8E979D'}"
-                    },
-                    {
-                      "type": "Text",
-                      "text": "${current.bins[1].name}",
-                      "color": "@ink",
-                      "fontSize": "${34 * s}",
-                      "fontWeight": "700",
-                      "textAlign": "center",
-                      "maxLines": 2,
-                      "paddingTop": "${8 * s}",
-                      "width": "100%"
-                    }
-                  ]
-                },
-                {
-                  "type": "Container",
-                  "alignItems": "center",
-                  "display": "${count > 2 ? 'normal' : 'none'}",
-                  "width": "${slot}",
-                  "paddingLeft": "${20 * s}",
-                  "paddingRight": "${20 * s}",
-                  "items": [
-                    {
-                      "type": "VectorGraphic",
-                      "source": "bin",
-                      "width": "100%",
-                      "height": "${(slot - 2 * 20 * s) * 1.4}",
-                      "scale": "best-fit",
-                      "align": "bottom",
-                      "lid": "${current.bins[2].lid ? current.bins[2].lid : '#8E979D'}"
-                    },
-                    {
-                      "type": "Text",
-                      "text": "${current.bins[2].name}",
-                      "color": "@ink",
-                      "fontSize": "${34 * s}",
-                      "fontWeight": "700",
-                      "textAlign": "center",
-                      "maxLines": 2,
-                      "paddingTop": "${8 * s}",
-                      "width": "100%"
-                    }
-                  ]
-                },
-                {
-                  "type": "Container",
-                  "alignItems": "center",
-                  "display": "${count > 3 ? 'normal' : 'none'}",
-                  "width": "${slot}",
-                  "paddingLeft": "${20 * s}",
-                  "paddingRight": "${20 * s}",
-                  "items": [
-                    {
-                      "type": "VectorGraphic",
-                      "source": "bin",
-                      "width": "100%",
-                      "height": "${(slot - 2 * 20 * s) * 1.4}",
-                      "scale": "best-fit",
-                      "align": "bottom",
-                      "lid": "${current.bins[3].lid ? current.bins[3].lid : '#8E979D'}"
-                    },
-                    {
-                      "type": "Text",
-                      "text": "${current.bins[3].name}",
-                      "color": "@ink",
-                      "fontSize": "${34 * s}",
-                      "fontWeight": "700",
-                      "textAlign": "center",
-                      "maxLines": 2,
-                      "paddingTop": "${8 * s}",
-                      "width": "100%"
-                    }
-                  ]
-                }
-              ],
               "bind": [
                 {
-                  "name": "slot",
+                  "name": "rows",
                   "type": "number",
-                  "value": "${(count == 4 ? 280 : 330) * s}"
+                  "value": "${Math.ceil(schedule.bins.length / 4)}"
+                },
+                {
+                  "name": "binHeight",
+                  "type": "number",
+                  "value": "${(rows == 1 ? 270 : 490 / rows - 107) * s}"
                 }
-              ]
+              ],
+              "data": "${schedule.bins}",
+              "item": {
+                "type": "Container",
+                "width": "${292 * s}",
+                "paddingLeft": "${8 * s}",
+                "paddingRight": "${8 * s}",
+                "paddingTop": "${8 * s}",
+                "paddingBottom": "${8 * s}",
+                "item": {
+                  "type": "Frame",
+                  "width": "100%",
+                  "grow": 1,
+                  "backgroundColor": "${data.isNext ? '#FFFFFF99' : 'transparent'}",
+                  "borderRadius": "${24 * s}",
+                  "item": {
+                    "type": "Container",
+                    "width": "100%",
+                    "alignItems": "center",
+                    "paddingLeft": "${8 * s}",
+                    "paddingRight": "${8 * s}",
+                    "paddingTop": "${(rows == 1 ? 20 : 10) * s}",
+                    "paddingBottom": "${(rows == 1 ? 20 : 10) * s}",
+                    "items": [
+                      {
+                        "type": "VectorGraphic",
+                        "source": "bin",
+                        "width": "100%",
+                        "height": "${binHeight}",
+                        "scale": "best-fit",
+                        "lid": "${data.lid}"
+                      },
+                      {
+                        "type": "Text",
+                        "text": "${data.name}",
+                        "color": "@ink",
+                        "fontSize": "${(rows == 1 ? 34 : 26) * s}",
+                        "fontWeight": "700",
+                        "lineHeight": 1.15,
+                        "textAlign": "center",
+                        "maxLines": "${rows == 1 ? 2 : 1}",
+                        "paddingTop": "${8 * s}",
+                        "width": "100%"
+                      },
+                      {
+                        "type": "Text",
+                        "text": "${data.date}",
+                        "color": "@inkSoft",
+                        "fontSize": "${(rows == 1 ? 30 : 24) * s}",
+                        "fontWeight": "500",
+                        "lineHeight": 1.2,
+                        "textAlign": "center",
+                        "maxLines": 1,
+                        "paddingTop": "${4 * s}",
+                        "width": "100%"
+                      }
+                    ]
+                  }
+                }
+              }
             }
           ]
         }

@@ -10,7 +10,7 @@
           "examplePhrases": [
             "Alexa, open bin day",
             "Alexa, ask bin day which bins go out",
-            "Alexa, ask bin day when the next bin day is"
+            "Alexa, ask bin day when the red bin goes out"
           ],
           "keywords": ["bins", "recycling", "collection"]
         }

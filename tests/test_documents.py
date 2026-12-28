@@ -7,7 +7,7 @@ from apl import evaluate, expressions, visible_text
 from conftest import BLUE, GREEN, GREY, RED
 
 from binday import documents
-from binday.schedule import CollectionDay, display_data
+from binday.schedule import CollectionDay, bin_list, display_data
 
 ROOT = Path(__file__).parents[1]
 MONDAY = date(2026, 12, 28)
@@ -38,6 +38,15 @@ def text(source, data, on, at=time(12)):
     return visible_text(root(source), context(source, data, on, at))
 
 
+def sent(source, day, config):
+    """What the skill sends: only the full-screen view gets a list of every bin."""
+    data = display_data(day, config.bin_names)
+    if source == "StoredSchedule":
+        return data
+    dates = dict.fromkeys(day.council_names, day.date)
+    return {**data, "bins": bin_list(dates, day, config.bin_names)}
+
+
 @pytest.mark.parametrize("path", documents.build())
 def test_built_documents_are_up_to_date(path):
     built = documents.build()[path]
@@ -46,18 +55,21 @@ def test_built_documents_are_up_to_date(path):
 
 
 def test_documents_only_read_fields_the_skill_sends(source, config):
-    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
+    data = sent(source, CollectionDay(MONDAY, (GREEN,)), config)
     fields = {
         source: data,
         "next": data["collection"],
         "current": data["collection"],
-        r"current\.bins\[\d\]": data["collection"]["bins"][0],
     }
+    if source == "StoredSchedule":
+        fields[r"current\.bins\[\d\]"] = data["collection"]["bins"][0]
+    else:
+        fields["data"] = data["bins"][0]
     code = " ".join(expressions(DOCUMENTS[source]))
-    for name, sent in fields.items():
+    for name, value in fields.items():
         read = set(re.findall(rf"\b{name}\.(\w+)", code))
         assert read
-        assert read <= sent.keys()
+        assert read <= value.keys()
 
 
 @pytest.mark.parametrize("at", [time(0), time(23, 59)])
@@ -71,16 +83,17 @@ def test_documents_only_read_fields_the_skill_sends(source, config):
     ],
 )
 def test_wording(source, config, at, days_before, headline, detail, countdown):
-    data = display_data(CollectionDay(MONDAY, (GREEN, BLUE)), config.bin_names)
+    data = sent(source, CollectionDay(MONDAY, (GREEN, BLUE)), config)
     on = MONDAY - timedelta(days=days_before)
+    dates = ["Mon 28 December"] * 2 if source == "schedule" else []
     assert sorted(text(source, data, on, at)) == sorted(
-        [headline, detail, countdown, "Green Bin", "Blue Bin"]
+        [headline, detail, countdown, "Green Bin", "Blue Bin", *dates]
     )
 
 
 def test_waits_for_new_dates_once_a_collection_has_passed(source, config):
-    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
-    assert text(source, data, MONDAY + timedelta(days=1)) == [
+    data = sent(source, CollectionDay(MONDAY, (GREEN,)), config)
+    assert text(source, data, MONDAY + timedelta(days=1))[:2] == [
         "binday",
         "Waiting for new dates from the council",
     ]
@@ -94,7 +107,7 @@ def test_an_unlinked_widget_says_how_to_load_dates():
 
 
 def test_turns_yellow_only_when_there_is_something_to_do(source, config):
-    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
+    data = sent(source, CollectionDay(MONDAY, (GREEN,)), config)
     frame = root(source)
     background = (frame if frame["type"] == "Frame" else frame["item"])[
         "backgroundColor"
@@ -114,9 +127,33 @@ def test_turns_yellow_only_when_there_is_something_to_do(source, config):
     ]
 
 
-def test_shows_up_to_four_bins(source, config):
+def test_the_widget_shows_up_to_four_bins_and_the_full_screen_view_all(source, config):
     names = (GREEN, BLUE, RED, GREY, "Food bin")
-    data = display_data(CollectionDay(MONDAY, names), config.bin_names)
+    data = sent(source, CollectionDay(MONDAY, names), config)
     shown = text(source, data, MONDAY)
     assert {"Green Bin", "Blue Bin", "Red Bin", "Black Bin"} <= set(shown)
-    assert "Food bin" not in shown
+    assert ("Food bin" in shown) is (source == "schedule")
+
+
+def test_the_full_screen_view_lists_each_bin_with_its_own_date(config):
+    day = CollectionDay(MONDAY, (GREEN,))
+    dates = {GREEN: MONDAY, BLUE: MONDAY + timedelta(days=7), RED: None}
+    data = {
+        **display_data(day, config.bin_names),
+        "bins": bin_list(dates, day, config.bin_names),
+    }
+    assert text("schedule", data, MONDAY)[-6:] == [
+        *("Green Bin", "Mon 28 December"),
+        *("Blue Bin", "Mon 4 January"),
+        *("Red Bin", "Date not known"),
+    ]
+
+
+def test_the_full_screen_view_lists_known_dates_while_waiting_for_the_rest(config):
+    bins = bin_list({GREEN: None, BLUE: MONDAY}, None, config.bin_names)
+    data = {**display_data(None, config.bin_names), "bins": bins}
+    assert text("schedule", data, MONDAY) == [
+        *("binday", "Waiting for new dates from the council"),
+        *("Blue Bin", "Mon 28 December"),
+        *("Green Bin", "Date not known"),
+    ]
