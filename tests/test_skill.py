@@ -527,6 +527,28 @@ def test_scheduled_refresh_keeps_an_echo_linked_meanwhile(
 
 
 @pytest.mark.parametrize("before", [storage.State(), storage.State("user-0")])
+def test_a_failed_refresh_sends_what_another_request_saved_meanwhile(
+    world, monkeypatch
+):
+    world.today = COLLECTION_DAY + timedelta(days=1)
+    before = saved_on(COLLECTION_DAY, ROLLED_OVER)
+    world.state = replace(before, user_id="user-0", shown="28 December")
+    moved = [Collection(date(2027, 1, 5), GREEN)]
+    newer = replace(saved_on(world.today, moved), user_id="user-1")
+
+    def fetch(*_args):
+        world.state = newer
+        raise CouncilError("down")
+
+    monkeypatch.setattr(skill.council, "fetch_collections", fetch)
+    with pytest.raises(CouncilError):
+        skill.handler({"task": "refresh"})
+    [(user_id, content)] = world.pushed
+    assert (user_id, shown(content)[0]) == ("user-1", "5 January")
+    assert replace(world.state, shown=None) == newer
+    assert world.state.shown == widget.fingerprint(user_id, content)
+
+
 def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch, before):
     monkeypatch.setattr(storage, "load_state", lambda: replace(before, shown="old"))
     ask()

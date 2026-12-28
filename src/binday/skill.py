@@ -81,12 +81,13 @@ def push(
         log.info("No Echo is linked yet, so there is no widget to update")
         return
     budget = budget or Budget()
-    content = widget_content(config, state)
-    shown = widget.fingerprint(state.user_id, content)
-    if state.shown not in (None, shown):
+    if state.shown and not is_widget_current(config, state):
         # If the update's reply is lost, there's no telling what the widget has.
         with optional("clear the record of the last widget update"):
             state = save(replace(state, shown=None), budget, linking=linking)
+    # Worked out after that save, which may have picked up newer dates.
+    content = widget_content(config, state)
+    shown = widget.fingerprint(state.user_id, content)
     received = None
     try:
         delivery = widget.push(config, state.user_id, content, budget=budget)
