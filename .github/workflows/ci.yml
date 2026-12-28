@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-python: true
+          # Pull requests can read the cache saved from main, so only main writes it.
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run --no-sync ruff check --output-format=github .
+
+      - name: Format
+        run: uv run --no-sync ruff format --check .
+
+      - name: Test
+        run: uv run --no-sync pytest -q
