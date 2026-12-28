@@ -83,9 +83,14 @@ def screenshot(browser, html: str, size: tuple[int, int], path: Path) -> None:
 
 def icon() -> str:
     graphic = documents.widget()["graphics"]["bin"]
+    green = {"lid": LID_COLOURS["green"]}
+    colours = {
+        name: evaluate(value, green)
+        for name, value in documents.bin_colours("lid").items()
+    }
     return (
         f'<div style="height:100%;padding:55px;background:{documents.ACTION}">'
-        f"{svg(graphic, {'lid': LID_COLOURS['green']})}</div>"
+        f"{svg(graphic, colours)}</div>"
     )
 
 
@@ -128,8 +133,9 @@ def component(node: dict, context: dict, document: dict) -> str:
         return f'<div style="{style}"><p style="{clamp}">{text}</p></div>'
     if kind == "VectorGraphic":
         graphic = document["graphics"][node["source"]]
-        lid = {"lid": evaluate(node["lid"], context)}
-        return f'<div style="{style}">{svg(graphic, lid)}</div>'
+        names = [parameter["name"] for parameter in graphic["parameters"]]
+        colours = {name: evaluate(node[name], context) for name in names}
+        return f'<div style="{style}">{svg(graphic, colours)}</div>'
     inner = "".join(
         component(child, below, document) for child, below in children(node, context)
     )

@@ -3,17 +3,27 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
-from apl import evaluate, expressions, visible_text
+from apl import children, evaluate, expressions, visible_text
 from conftest import BLUE, GREEN, GREY, RED
 
 from binday import documents
-from binday.schedule import CollectionDay, bin_list, display_data
+from binday.schedule import (
+    DEFAULT_LID,
+    LID_COLOURS,
+    CollectionDay,
+    bin_list,
+    display_data,
+)
 
 ROOT = Path(__file__).parents[1]
 MONDAY = date(2026, 12, 28)
 DOCUMENTS = {
     "StoredSchedule": documents.widget(),
     "schedule": documents.fullscreen(),
+}
+GRAPHIC_COLOURS = {
+    parameter["name"]: parameter["default"]
+    for parameter in documents.widget()["graphics"]["bin"]["parameters"]
 }
 
 
@@ -36,6 +46,20 @@ def context(source, data, on, at=time(12)):
 
 def text(source, data, on, at=time(12)):
     return visible_text(root(source), context(source, data, on, at))
+
+
+def drawn_bins(node, values):
+    """The colours each bin on screen is drawn in."""
+    values = dict(values)
+    for bind in node.get("bind", []):
+        values[bind["name"]] = evaluate(bind["value"], values)
+    if evaluate(node.get("display", "normal"), values) == "none":
+        return []
+    if node["type"] == "VectorGraphic":
+        return [{name: evaluate(node[name], values) for name in GRAPHIC_COLOURS}]
+    return [
+        colours for child in children(node, values) for colours in drawn_bins(*child)
+    ]
 
 
 def sent(source, day, config):
@@ -157,3 +181,31 @@ def test_the_full_screen_view_lists_known_dates_while_waiting_for_the_rest(confi
         *("Blue Bin", "Mon 28 December"),
         *("Green Bin", "Date not known"),
     ]
+
+
+def test_a_green_bin_is_green_all_over(source, config):
+    data = sent(source, CollectionDay(MONDAY, (GREEN,)), config)
+    assert drawn_bins(root(source), context(source, data, MONDAY)) == [
+        {
+            "lid": LID_COLOURS["green"],
+            "body": documents.GREEN_BODY,
+            "ribs": documents.GREEN_RIBS,
+        }
+    ]
+
+
+@pytest.mark.parametrize("name", [*sorted(LID_COLOURS.keys() - {"green"}), "food"])
+def test_any_other_bin_only_has_a_coloured_lid(source, config, name):
+    data = sent(source, CollectionDay(MONDAY, (f"{name} bin",)), config)
+    assert drawn_bins(root(source), context(source, data, MONDAY)) == [
+        {
+            "lid": LID_COLOURS.get(name, DEFAULT_LID),
+            "body": documents.BODY,
+            "ribs": documents.RIBS,
+        }
+    ]
+
+
+def test_a_widget_with_no_dates_shows_a_plain_bin():
+    values = context("StoredSchedule", None, MONDAY)
+    assert drawn_bins(root("StoredSchedule"), values) == [GRAPHIC_COLOURS]

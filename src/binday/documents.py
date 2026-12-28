@@ -7,7 +7,7 @@ Alexa needs each document whole, so anything they share is written once here and
 import json
 from pathlib import Path
 
-from .schedule import DEFAULT_LID
+from .schedule import DEFAULT_LID, LID_COLOURS
 from .widget import KEY, NAMESPACE
 
 FULLSCREEN = Path("src/binday/fullscreen.json")
@@ -16,6 +16,11 @@ WIDGET = Path("skill-package/dataStorePackages/binday/documents/document.json")
 CALM = "#DCE6E8"
 ACTION = "#FFD21F"
 PANEL = "#FFFFFF99"
+BODY = "#465259"
+RIBS = "#5B6971"
+# A green bin is green all over. Its body is darker than its lid so both still show.
+GREEN_BODY = "#1F7A3A"
+GREEN_RIBS = "#3B9A58"
 MAX_BINS = 4
 BINS_PER_ROW = 4
 
@@ -297,7 +302,7 @@ def _listed_bin() -> dict:
                 "width": "100%",
                 "height": "${binHeight}",
                 "scale": "best-fit",
-                "lid": "${data.lid}",
+                **bin_colours("data.lid"),
             },
             {
                 "type": "Text",
@@ -347,6 +352,16 @@ def _shared_assets() -> dict:
     }
 
 
+def bin_colours(lid: str) -> dict[str, str]:
+    """The bin graphic's colours, given the expression that reads the lid's colour."""
+    green = f"{lid} == '{LID_COLOURS['green']}'"
+    return {
+        "lid": f"${{{lid} ? {lid} : '{DEFAULT_LID}'}}",
+        "body": f"${{{green} ? '{GREEN_BODY}' : '{BODY}'}}",
+        "ribs": f"${{{green} ? '{GREEN_RIBS}' : '{RIBS}'}}",
+    }
+
+
 def _bin_graphic() -> dict:
     return {
         "type": "AVG",
@@ -355,7 +370,11 @@ def _bin_graphic() -> dict:
         "height": 140,
         "viewportWidth": 100,
         "viewportHeight": 140,
-        "parameters": [{"name": "lid", "type": "color", "default": DEFAULT_LID}],
+        "parameters": [
+            {"name": "lid", "type": "color", "default": DEFAULT_LID},
+            {"name": "body", "type": "color", "default": BODY},
+            {"name": "ribs", "type": "color", "default": RIBS},
+        ],
         "items": [
             {
                 "type": "path",
@@ -365,13 +384,13 @@ def _bin_graphic() -> dict:
             },
             {
                 "type": "path",
-                "fill": "#465259",
+                "fill": "${body}",
                 "pathData": "M15,36 L85,36 L78,126 Q77.5,132 72,132 "
                 "L28,132 Q22.5,132 22,126 Z",
             },
             {
                 "type": "path",
-                "stroke": "#5B6971",
+                "stroke": "${ribs}",
                 "strokeWidth": 4,
                 "strokeLineCap": "round",
                 "pathData": "M36,54 L39,114 M50,54 L50,114 M64,54 L61,114",
@@ -438,7 +457,7 @@ def _slot(index: int, gap: str, font_size: str) -> dict:
                 "height": f"${{(slot - 2 * {gap}) * 1.4}}",
                 "scale": "best-fit",
                 "align": "bottom",
-                "lid": f"${{{item}.lid ? {item}.lid : '{DEFAULT_LID}'}}",
+                **bin_colours(f"{item}.lid"),
             },
             {
                 "type": "Text",
