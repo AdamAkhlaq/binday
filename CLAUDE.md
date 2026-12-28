@@ -30,7 +30,7 @@ The README has a table of the main files. What it doesn't say:
 
 - **Deploying code can't change permissions.** Every role and policy lives in `access.yaml`, which only an administrator deploys. Never add one to `template.yaml`. If the app needs a new permission, change `access.yaml` and say in the pull request that it has to be deployed separately.
 - **Never use the default AWS profile.** It may belong to another account. Commands name the `binday` profile, or `binday-admin` for permissions.
-- **Never show half an answer.** The council gives only each bin's next date, so out-of-date results can leave a bin out. Say the dates are unknown instead of guessing.
+- **Never show half an answer.** The council gives only each bin's next date, so out-of-date results can leave a bin out. Say the dates are unknown instead of guessing. `known_collection` in `answer.py` is the only place that decides, so use it for anything that shows or says the next collection.
 - **Send the widget dates, not words** like "tomorrow". It works those out itself, so it stays right when an update is missed.
 - **Keep personal details out of Git.** The repository is public. Addresses, council URLs and credentials belong in `.env`, and tests use made-up ones. Never name the owner's council or area, including in commits and pull requests.
 

@@ -5,14 +5,9 @@ from dataclasses import replace
 from datetime import timedelta
 
 from . import storage, widget
+from .answer import known_collection
 from .config import Config
-from .schedule import (
-    LID_COLOURS,
-    CollectionDay,
-    display_data,
-    next_collection,
-    today,
-)
+from .schedule import LID_COLOURS, CollectionDay, display_data, today
 
 # Long enough for an Echo that is switched on. These can be sent at any time, so a
 # longer wait could deliver them after the next scheduled update and undo it.
@@ -27,12 +22,9 @@ def show(days: int, bins: list[str]) -> None:
 
 
 def clear() -> None:
-    """Put the saved dates back, without needing the council's website."""
+    """Put the real dates back, without needing the council's website."""
     config, state = storage.load_config(), storage.load_state()
-    on = today()
-    # The same rule as a scheduled update, so this gives what the widget had before
-    # the sample and never a half answer.
-    day = next_collection(state.collections, on) if state.is_complete(on) else None
+    day = known_collection(config, state, today())
     _push(config, state, display_data(day, config.bin_names))
 
 

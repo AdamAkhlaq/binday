@@ -5,10 +5,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from conftest import BLUE, GREEN
+from conftest import BLUE, CALENDAR, GREEN
 
 from binday import cli, sample, skill, storage, widget
 from binday.council import Collection
+from binday.council_calendar import Calendar
 from binday.schedule import EPOCH
 
 TODAY = date(2026, 12, 27)
@@ -97,6 +98,16 @@ def test_puts_back_the_collection_after_one_that_has_passed(echo, monkeypatch):
     [(_, collection)] = echo.pushed
     assert collection["date"] == "4 January"
     assert [item["name"] for item in collection["bins"]] == ["Green Bin", "Blue Bin"]
+
+
+def test_puts_back_the_calendar_when_nothing_is_saved(echo, monkeypatch, config):
+    config = replace(config, calendar=Calendar.from_mapping(CALENDAR))
+    monkeypatch.setattr(storage, "load_config", lambda: config)
+    monkeypatch.setattr(sample, "today", lambda: date(2027, 3, 5))
+    echo.state = storage.State("user-1")
+    skill.handler({"task": "clear-sample"})
+    [(_, collection)] = echo.pushed
+    assert collection["date"] == "11 March"
 
 
 def test_puts_back_an_empty_widget_when_nothing_is_saved(echo):

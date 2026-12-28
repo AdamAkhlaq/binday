@@ -4,23 +4,14 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import date
 from functools import partial
 from pathlib import Path
 
 from . import council, sample, storage, widget
+from .answer import known_collection, known_dates
 from .budget import Budget
 from .config import Config
-from .schedule import (
-    CollectionDay,
-    bin_list,
-    bin_speech,
-    display_data,
-    names_a_bin,
-    next_collection,
-    speech,
-    today,
-)
+from .schedule import bin_list, bin_speech, display_data, names_a_bin, speech, today
 
 HELP = (
     "Ask me when the next bin day is, and I'll tell you which bins to put out. "
@@ -35,8 +26,8 @@ ANSWER_WITHIN = 5
 # Nobody is waiting for a reply, but the function itself is stopped after 30 seconds.
 FILL_NEW_WIDGET_WITHIN = 20
 LIVE_LOOKUP_TIMEOUT = 2
-# What a live lookup has to leave of that time. Without saved dates there's no answer
-# unless it works, so then it only leaves enough to save.
+# What a live lookup has to leave of that time. If there's no answer unless it works,
+# it only leaves enough to save.
 TIME_TO_SAVE = 1.75
 TIME_TO_SAVE_AND_UPDATE_WIDGET = 2.25
 FULLSCREEN = json.loads(Path(__file__).with_name("fullscreen.json").read_text("utf-8"))
@@ -70,7 +61,9 @@ def refresh() -> None:
         try:
             state = state.with_collections(council.fetch_collections(config))
         except council.CouncilError:
-            if state.is_complete(on):
+            # A corrected calendar has to replace what the last one sent, even if it
+            # no longer has an answer.
+            if config.calendar or state.is_complete(on):
                 push(config, state)
             raise
         state = save(state, Budget())
@@ -109,26 +102,12 @@ def save(
 
 
 def widget_content(config: Config, state: storage.State) -> dict:
-    return display_data(known_collection(state, today()), config.bin_names)
+    return display_data(known_collection(config, state, today()), config.bin_names)
 
 
 def is_widget_current(config: Config, state: storage.State) -> bool:
     content = widget_content(config, state)
     return state.shown == widget.fingerprint(state.user_id, content)
-
-
-def known_collection(state: storage.State, on: date) -> CollectionDay | None:
-    return next_collection(state.collections, on) if state.is_complete(on) else None
-
-
-def known_dates(
-    config: Config, state: storage.State, on: date
-) -> dict[str, date | None]:
-    """Each bin's next date, or None if it isn't known.
-
-    A bin in the settings counts even if the council gave no dates for it at all.
-    """
-    return {**dict.fromkeys(config.bin_names), **state.next_dates(on)}
 
 
 def handle_alexa(event: dict) -> dict:
@@ -182,7 +161,7 @@ def show_schedule(system: dict, asked_about: str = "") -> dict:
 
     config, state = loaded
     on = today()
-    day = known_collection(state, on)
+    day = known_collection(config, state, on)
     dates = known_dates(config, state, on)
     if names_a_bin(asked_about):
         text = bin_speech(asked_about, dates, config.bin_names, on)
@@ -229,7 +208,7 @@ def load_schedule(
             lookup = partial(council.fetch_collections, config, LIVE_LOOKUP_TIMEOUT)
             leaving = (
                 TIME_TO_SAVE_AND_UPDATE_WIDGET
-                if state.is_complete(on)
+                if known_collection(config, state, on)
                 else TIME_TO_SAVE
             )
             state = state.with_collections(budget.wait_for(lookup, leaving))
@@ -238,7 +217,11 @@ def load_schedule(
             state = save(state, budget, linking=True)
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
-    if not (state.is_fresh(on) or state.is_complete(on)):
+    if not (
+        state.is_fresh(on)
+        or state.is_complete(on)
+        or known_collection(config, state, on)
+    ):
         return None
     if not is_widget_current(config, state):
         with optional("update the widget"):
