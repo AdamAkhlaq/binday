@@ -47,7 +47,6 @@ logging.getLogger().setLevel(logging.INFO)
 # Lambda has more CPU while it starts than while it answers, so get this done early.
 if "AWS_LAMBDA_FUNCTION_NAME" in os.environ:
     storage.client()
-    storage.saving_client()
 
 
 def handler(event: dict, _context: object = None) -> dict:
@@ -87,22 +86,20 @@ def push(config: Config, state: storage.State, budget: Budget | None = None) -> 
     shown = widget.fingerprint(state.user_id, content)
     if state.shown not in (None, shown):
         # If the update's reply is lost, there's no telling what the widget has.
-        save_shown(None, budget)
+        save(replace(state, shown=None), budget)
     delivery = widget.push(config, state.user_id, content, budget=budget)
     if delivery is widget.Delivery.NOWHERE:
         log.warning("None of the user's devices have the widget installed")
     if delivery is widget.Delivery.EVERYWHERE and state.shown != shown:
-        save_shown(shown, budget)
+        save(replace(state, shown=shown), budget)
 
 
-def save_shown(shown: str | None, budget: Budget) -> None:
-    # Reads the dates again, in case another request has saved newer ones.
-    latest = budget.wait_for(storage.load_state)
-    save(replace(latest, shown=shown), budget)
-
-
-def save(state: storage.State, budget: Budget) -> None:
-    budget.finish(partial(storage.save_state, state), needs=storage.SAVE_TIMEOUT)
+def save(state: storage.State, budget: Budget) -> storage.State:
+    # Another request may have saved newer dates while this one was busy. Reading them
+    # also means the save has a working connection, so its time limit holds.
+    state = state.with_newer_dates(budget.wait_for(storage.load_state))
+    budget.finish(partial(storage.save_state, state), needs=storage.TIMEOUT)
+    return state
 
 
 def widget_content(config: Config, state: storage.State) -> dict:
@@ -137,7 +134,10 @@ def handle_alexa(event: dict) -> dict:
     match request["type"]:
         case "LaunchRequest" | "Alexa.Presentation.APL.UserEvent" | "IntentRequest":
             return answer(request, system)
-        case "Alexa.DataStore.PackageManager.UsagesInstalled":
+        case (
+            "Alexa.DataStore.PackageManager.UsagesInstalled"
+            | "Alexa.DataStore.PackageManager.UpdateRequest"
+        ):
             load_schedule(system, new_widget=True)
         case "SessionEndedRequest" | "Alexa.DataStore.PackageManager.UsagesRemoved":
             pass
@@ -229,7 +229,7 @@ def load_schedule(
             state = state.with_collections(budget.wait_for(lookup, leaving))
     if state != saved:
         with optional("save the dates"):
-            save(state, budget)
+            state = save(state, budget)
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
     if not (state.is_fresh(on) or state.is_complete(on)):

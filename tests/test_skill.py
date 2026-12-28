@@ -181,8 +181,12 @@ def test_speaks_without_a_screen(world):
     assert response["shouldEndSession"] is True
 
 
-def test_installing_the_widget_fills_it(world):
-    assert install() == {}
+@pytest.mark.parametrize("change", ["UsagesInstalled", "UpdateRequest"])
+def test_a_new_widget_or_version_is_filled_even_if_it_seemed_up_to_date(world, change):
+    ask()
+    world.pushed.clear()
+    request = {"type": f"Alexa.DataStore.PackageManager.{change}"}
+    assert skill.handler(event(request))["response"] == {}
     assert len(world.pushed) == 1
 
 
@@ -359,8 +363,37 @@ def test_an_update_with_no_reply_is_sent_again_even_if_the_dates_go_back(world):
     assert len(world.pushed) == 2
 
 
+@pytest.mark.parametrize("council_down", [False, True])
+def test_a_slow_request_keeps_newer_dates_saved_meanwhile(
+    world, monkeypatch, council_down
+):
+    yesterday = saved_on(TODAY - timedelta(days=1), ROLLED_OVER)
+    world.state = replace(yesterday, shown="before")
+    newer = replace(saved_on(TODAY), fetched_at=noon(TODAY) + timedelta(seconds=1))
+
+    def fetch(*_args):
+        world.state = newer
+        if council_down:
+            raise CouncilError("down")
+        return ROLLED_OVER
+
+    monkeypatch.setattr(skill.council, "fetch_collections", fetch)
+    install()
+    assert replace(world.state, shown=None) == newer
+    [(_, content)] = world.pushed
+    assert shown(content) == ("28 December", ["Green Bin"])
+
+
+def test_a_save_does_not_need_to_see_the_one_before_it(world, monkeypatch):
+    monkeypatch.setattr(storage, "load_state", lambda: storage.State())
+    ask()
+    assert world.state.user_id == "user-1"
+    assert world.state.collections == tuple(COLLECTIONS)
+
+
 def test_recording_an_update_keeps_dates_saved_by_another_request(world, monkeypatch):
-    newer = saved_on(TODAY, ROLLED_OVER)
+    a_second_later = noon(TODAY) + timedelta(seconds=1)
+    newer = replace(saved_on(TODAY, ROLLED_OVER), fetched_at=a_second_later)
 
     def push(*_args, **_options):
         world.state = newer
@@ -410,7 +443,7 @@ def short_budget(monkeypatch):
     monkeypatch.setattr(skill, "ANSWER_WITHIN", 0.3)
     monkeypatch.setattr(skill, "TIME_TO_SAVE_AND_UPDATE_WIDGET", 0.2)
     monkeypatch.setattr(skill, "TIME_TO_SAVE", 0.1)
-    monkeypatch.setattr(storage, "SAVE_TIMEOUT", 0.05)
+    monkeypatch.setattr(storage, "TIMEOUT", 0.05)
 
 
 @pytest.mark.parametrize("stuck", [["council"], ["widget"], ["council", "widget"]])
@@ -452,7 +485,7 @@ def test_filling_a_new_widget_can_take_longer_than_an_answer(world, monkeypatch)
 
 
 def test_a_save_that_cannot_finish_in_time_is_not_started(world, monkeypatch):
-    monkeypatch.setattr(storage, "SAVE_TIMEOUT", skill.ANSWER_WITHIN)
+    monkeypatch.setattr(storage, "TIMEOUT", skill.ANSWER_WITHIN)
     assert "green bin" in ask()["outputSpeech"]["text"]
     assert world.saves == 0
 

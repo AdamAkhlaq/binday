@@ -77,13 +77,13 @@ def _read_reply(connection: HTTPSConnection) -> dict:
 
 
 def _delivery(outcomes: list[str]) -> Delivery:
-    # Amazon keeps trying a device that is unavailable. An invalid one is an Echo
-    # without the widget.
-    accepted = {"SUCCESS", "DEVICE_UNAVAILABLE"}
-    if accepted.isdisjoint(outcomes):
+    # Amazon keeps trying a device that is unavailable, but only until `retry_for` is
+    # up. An invalid one is an Echo without the widget.
+    if {"SUCCESS", "DEVICE_UNAVAILABLE"}.isdisjoint(outcomes):
         return Delivery.NOWHERE
-    failed = set(outcomes) - accepted - {"INVALID_DEVICE"}
-    return Delivery.SOMEWHERE if failed else Delivery.EVERYWHERE
+    if set(outcomes) <= {"SUCCESS", "INVALID_DEVICE"}:
+        return Delivery.EVERYWHERE
+    return Delivery.SOMEWHERE
 
 
 def fingerprint(user_id: str, content: dict) -> str:

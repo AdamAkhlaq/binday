@@ -2,10 +2,11 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
-from functools import cache
+from functools import cache, partial
 
 import boto3
 from botocore.config import Config as ClientConfig
+from botocore.exceptions import HTTPClientError
 
 from .config import CONFIG_PARAMETER, Config
 from .council import Collection
@@ -15,7 +16,7 @@ STATE_PARAMETER = "/binday/state"
 # Every bin goes at least once a fortnight, so one that has gone longer than this
 # without a new date is suspended, like a garden bin over winter, not just late.
 LONGEST_CYCLE = timedelta(days=14)
-SAVE_TIMEOUT = 1
+TIMEOUT = 1
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,16 @@ class State:
             self,
             fetched_at=now,
             collections=tuple(sorted(due_today.union(collections))),
+            shown=None,
         )
+
+    def with_newer_dates(self, other: State) -> State:
+        """This state, but with the other one's dates if they were fetched later."""
+        if other.fetched_at is None:
+            return self
+        if self.fetched_at and self.fetched_at >= other.fetched_at:
+            return self
+        return replace(self, fetched_at=other.fetched_at, collections=other.collections)
 
     def to_json(self) -> str:
         return json.dumps(
@@ -111,36 +121,37 @@ class State:
 @cache
 def client():
     # By default a stalled connection is given a minute, longer than the function has.
-    return _connect(read_timeout=2, attempts=3)
-
-
-@cache
-def saving_client():
-    # Alexa's reply has to wait for a save, so there's no time to try again.
-    return _connect(read_timeout=SAVE_TIMEOUT, attempts=1)
-
-
-def _connect(read_timeout: float, attempts: int):
-    retries = {"mode": "standard", "total_max_attempts": attempts}
-    config = ClientConfig(connect_timeout=1, read_timeout=read_timeout, retries=retries)
+    config = ClientConfig(
+        connect_timeout=TIMEOUT,
+        read_timeout=TIMEOUT,
+        retries={"mode": "standard", "total_max_attempts": 1},
+    )
     return boto3.client("ssm", config=config)
 
 
 def load_config() -> Config:
-    response = client().get_parameter(Name=CONFIG_PARAMETER, WithDecryption=True)
-    return Config.from_mapping(json.loads(response["Parameter"]["Value"]))
+    return Config.from_mapping(json.loads(_read(CONFIG_PARAMETER)))
 
 
 def load_state() -> State:
     try:
-        response = client().get_parameter(Name=STATE_PARAMETER, WithDecryption=True)
+        return State.from_json(_read(STATE_PARAMETER))
     except client().exceptions.ParameterNotFound:
         return State()
-    return State.from_json(response["Parameter"]["Value"])
+
+
+def _read(name: str) -> str:
+    read = partial(client().get_parameter, Name=name, WithDecryption=True)
+    try:
+        response = read()
+    except HTTPClientError:
+        # The connection may have closed while Lambda had the function paused.
+        response = read()
+    return response["Parameter"]["Value"]
 
 
 def save_state(state: State) -> None:
-    saving_client().put_parameter(
+    client().put_parameter(
         Name=STATE_PARAMETER,
         Value=state.to_json(),
         Type="SecureString",

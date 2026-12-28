@@ -88,8 +88,9 @@ def test_push_reports_when_no_device_has_the_widget(config, amazon):
     assert not widget.push(config, "user-1", {})
 
 
-def test_push_reports_when_only_some_devices_took_it(config, amazon):
-    amazon.results += [{"type": "DEVICE_UNAVAILABLE"}, {"type": "INTERNAL_ERROR"}]
+@pytest.mark.parametrize("outcome", ["DEVICE_UNAVAILABLE", "INTERNAL_ERROR"])
+def test_push_reports_when_only_some_devices_have_it(config, amazon, outcome):
+    amazon.results += [{"type": "SUCCESS"}, {"type": outcome}]
     assert widget.push(config, "user-1", {}) is Delivery.SOMEWHERE
 
 

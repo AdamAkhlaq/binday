@@ -1,5 +1,11 @@
+import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
+import pytest
+from botocore.awsrequest import AWSResponse
+from botocore.exceptions import ConnectionClosedError
 from conftest import BLUE, GREEN
 
 from binday import storage
@@ -52,8 +58,61 @@ def test_not_settled_by_dates_from_an_earlier_day():
     assert not state.is_settled(TODAY)
 
 
-def test_a_save_keeps_to_its_time_limit(monkeypatch):
+@pytest.fixture
+def parameter_store(monkeypatch):
+    """The real client, with a made-up network. Errors in `replies` are raised."""
     monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-west-2")
-    config = storage.saving_client.__wrapped__().meta.config
-    assert config.read_timeout == storage.SAVE_TIMEOUT
-    assert config.retries["total_max_attempts"] == 1
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "made-up")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "made-up")
+    client = storage.client.__wrapped__()
+    client.replies = []
+    client.calls = 0
+
+    def reply(**_kwargs):
+        client.calls += 1
+        answer = client.replies.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        body = json.dumps(answer).encode()
+        return AWSResponse("", 200, {}, SimpleNamespace(stream=lambda: [body]))
+
+    client.meta.events.register("before-send.ssm", reply)
+    monkeypatch.setattr(storage, "client", lambda: client)
+    return client
+
+
+CLOSED = ConnectionClosedError(endpoint_url="https://aws.example")
+
+
+def test_reading_survives_a_connection_that_closed_while_paused(parameter_store):
+    saved = {"Parameter": {"Value": State("user-1").to_json()}}
+    parameter_store.replies += [CLOSED, saved]
+    assert storage.load_state() == State("user-1")
+
+
+def test_a_save_is_only_tried_once_to_keep_to_its_time_limit(parameter_store):
+    parameter_store.replies += [CLOSED, {"Version": 1}]
+    with pytest.raises(ConnectionClosedError):
+        storage.save_state(State())
+    assert parameter_store.calls == 1
+    assert parameter_store.meta.config.read_timeout == storage.TIMEOUT
+
+
+@pytest.mark.parametrize(
+    ("ours", "theirs", "kept"),
+    [
+        (YESTERDAY, TODAY, TODAY),
+        (TODAY, YESTERDAY, TODAY),
+        (None, TODAY, TODAY),
+        (TODAY, None, TODAY),
+        (None, None, None),
+    ],
+)
+def test_keeps_the_dates_that_were_fetched_last(ours, theirs, kept):
+    states = {
+        None: State("user-1"),
+        **{day: fetched_on(day, Collection(day, GREEN)) for day in (YESTERDAY, TODAY)},
+    }
+    state = replace(states[ours], user_id="user-2", shown="ours")
+    result = state.with_newer_dates(states[theirs])
+    assert result == replace(states[kept], user_id="user-2", shown="ours")
