@@ -1,21 +1,12 @@
 import json
 import logging
 import os
-from datetime import date
 from pathlib import Path
 
 from . import council, sample, storage, widget
+from .answer import known_collection, known_dates
 from .config import Config
-from .schedule import (
-    CollectionDay,
-    bin_list,
-    bin_speech,
-    display_data,
-    names_a_bin,
-    next_collection,
-    speech,
-    today,
-)
+from .schedule import bin_list, bin_speech, display_data, names_a_bin, speech, today
 
 HELP = (
     "Ask me when the next bin day is, and I'll tell you which bins to put out. "
@@ -52,7 +43,9 @@ def refresh() -> None:
         try:
             state = state.with_collections(council.fetch_collections(config))
         except council.CouncilError:
-            if state.is_complete(on):
+            # A corrected calendar has to replace what the last one sent, even if it
+            # no longer has an answer.
+            if config.calendar or state.is_complete(on):
                 push(config, state)
             raise
         storage.save_state(state)
@@ -63,23 +56,9 @@ def push(config: Config, state: storage.State) -> None:
     if not state.user_id:
         log.info("No Echo is linked yet, so there is no widget to update")
         return
-    day = known_collection(state, today())
+    day = known_collection(config, state, today())
     if not widget.push(config, state.user_id, display_data(day, config.bin_names)):
         log.warning("None of the user's devices have the widget installed")
-
-
-def known_collection(state: storage.State, on: date) -> CollectionDay | None:
-    return next_collection(state.collections, on) if state.is_complete(on) else None
-
-
-def known_dates(
-    config: Config, state: storage.State, on: date
-) -> dict[str, date | None]:
-    """Each bin's next date, or None if it isn't known.
-
-    A bin in the settings counts even if the council gave no dates for it at all.
-    """
-    return {**dict.fromkeys(config.bin_names), **state.next_dates(on)}
 
 
 def handle_alexa(event: dict) -> dict:
@@ -122,7 +101,7 @@ def show_schedule(system: dict, asked_about: str = "") -> dict:
 
     config, state = loaded
     on = today()
-    day = known_collection(state, on)
+    day = known_collection(config, state, on)
     dates = known_dates(config, state, on)
     if names_a_bin(asked_about):
         text = bin_speech(asked_about, dates, config.bin_names, on)
@@ -164,7 +143,11 @@ def load_schedule(system: dict) -> tuple[Config, storage.State] | None:
         storage.save_state(state)
     # Today's lookup may be missing a bin, but then it's the council that hasn't
     # published a date, not an outage.
-    if not (state.is_fresh(on) or state.is_complete(on)):
+    if not (
+        state.is_fresh(on)
+        or state.is_complete(on)
+        or known_collection(config, state, on)
+    ):
         return None
     try:
         push(config, state)
