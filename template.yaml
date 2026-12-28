@@ -51,5 +51,5 @@ Resources:
 
 Outputs:
   FunctionArn:
-    Description: Set this as LAMBDA_ARN in .env
+    Description: The address that `binday deploy` gives to the Alexa skill
     Value: !GetAtt Function.Arn

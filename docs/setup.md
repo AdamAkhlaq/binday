@@ -87,19 +87,38 @@ There are two AWS profiles. `binday-admin` is your own sign-in, used only to set
    sam build && sam deploy --profile binday-admin --parameter-overrides SkillId=amzn1.ask.skill.your-id
    ```
 
-4. Copy the `FunctionArn` it prints into `LAMBDA_ARN` in `.env`, then run `uv run binday package` and `npx ask-cli deploy` again.
+4. Connect the skill to the function. This is also the command for every later update:
+
+   ```bash
+   uv run binday deploy
+   ```
+
 5. Say "Alexa, open bin day". This links your Echo and fills in the widget.
 
 ## Making changes
 
 | After changing | Do this |
 |---|---|
-| `.env` | `uv run binday sync-config` |
-| The code or `template.yaml` | `sam build && sam deploy` |
+| `.env`, the code or `template.yaml` | `uv run binday deploy` |
 | `access.yaml` | Repeat step 2 of "Set up access" |
-| The widget | Increase `version` in its `manifest.json`, upload the skill and install the widget again |
+| The widget | Increase `version` in its `manifest.json`, run `uv run binday deploy` and install the widget again |
 
-Your sign-in lasts up to 12 hours. The widget keeps updating after it expires, or if you sign out:
+`uv run binday deploy` does these steps in order, and stops if one fails:
+
+1. Saves your settings to AWS, like `uv run binday sync-config`.
+2. Builds and deploys the function, like `sam build && sam deploy`.
+3. Looks up the function's address on AWS.
+4. Builds the skill with that address and uploads it, like `uv run binday package` and `npx ask-cli deploy`.
+
+It's safe to run again after fixing a problem. If you ever run `uv run binday package` yourself, first copy the function's address into `LAMBDA_ARN` in `.env`. Without it, uploading the skill disconnects it from the function. `sam deploy` prints the address as `FunctionArn`.
+
+Your sign-in lasts up to 12 hours. When it expires, sign in again:
+
+```bash
+aws login --profile binday-admin
+```
+
+The widget keeps updating after your sign-in expires, or if you sign out:
 
 ```bash
 aws logout --profile binday-admin

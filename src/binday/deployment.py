@@ -1,0 +1,55 @@
+"""The commands that put binday on AWS and Alexa."""
+
+import subprocess
+from itertools import takewhile
+
+# Never the default profile, which may belong to another AWS account.
+PROFILE = "binday"
+STACK = "binday"
+SIGN_IN_HINT = ". If your sign-in has expired, run `aws login --profile binday-admin` and try again"
+
+
+class CommandError(Exception):
+    pass
+
+
+def run(*command: str, **options) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(command, check=True, text=True, **options)
+    except FileNotFoundError as error:
+        raise CommandError(
+            f"The `{command[0]}` command isn't installed, or isn't on your PATH. "
+            "See docs/setup.md for what to install"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        name = " ".join(takewhile(lambda word: not word.startswith("-"), command))
+        hint = SIGN_IN_HINT if PROFILE in command else ""
+        raise CommandError(
+            f"Stopped because `{name}` failed, for the reason shown above{hint}"
+        ) from error
+
+
+def deploy_function() -> None:
+    run("sam", "build")
+    # Without the last option, having nothing new to deploy counts as a failure.
+    run("sam", "deploy", "--profile", PROFILE, "--no-fail-on-empty-changeset")
+
+
+def function_arn() -> str:
+    query = "Stacks[0].Outputs[?OutputKey=='FunctionArn'].OutputValue"
+    result = run(
+        *("aws", "cloudformation", "describe-stacks", "--profile", PROFILE),
+        *("--stack-name", STACK, "--query", query, "--output", "text"),
+        stdout=subprocess.PIPE,
+    )
+    arn = result.stdout.strip()
+    if not arn.startswith("arn:"):
+        raise CommandError(
+            f"The {STACK} stack on AWS has no FunctionArn output. "
+            "Check that template.yaml still has one"
+        )
+    return arn
+
+
+def upload_skill() -> None:
+    run("npx", "ask-cli", "deploy")
