@@ -9,6 +9,7 @@ import pytest
 from binday import cli
 from binday.config import REQUIRED
 
+FIXTURES = Path(__file__).parent / "fixtures"
 ARN = "arn:aws:lambda:eu-west-2:123456789012:function:binday"
 SKILL_ID = "amzn1.ask.skill.test"
 SKILL_PACKAGE = Path(__file__).parent.parent / "skill-package"
@@ -189,3 +190,46 @@ def test_names_the_env_file_to_fix(monkeypatch, project):
 
     assert "BIN_NAMES must be JSON" in str(stopped.value)
     assert str(project / ".env") in str(stopped.value)
+
+
+def show_recording(monkeypatch, response, on):
+    settings = FIXTURES / "council.env"
+    options = ["--response", str(response), "--settings", str(settings), "--on", on]
+    monkeypatch.setattr("sys.argv", ["binday", "show", *options])
+    cli.main()
+
+
+def test_shows_a_saved_council_response(monkeypatch, capsys):
+    show_recording(monkeypatch, FIXTURES / "council-response.json", "2027-01-01")
+    assert capsys.readouterr().out.splitlines() == [
+        "Next collection: Monday, 04 January 2027",
+        " - Green Bin",
+        " - Blue Bin",
+        " - Black Bin",
+    ]
+
+
+def test_explains_an_unreadable_response(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="Could not read the saved response"):
+        show_recording(monkeypatch, tmp_path / "missing.json", "2027-01-01")
+
+
+def test_never_shows_a_partial_collection_from_an_old_response(monkeypatch):
+    # The other bins went on the 4th, so their dates after that are unknown.
+    with pytest.raises(SystemExit, match="no date from 2027-01-05 onwards for: Garden"):
+        show_recording(monkeypatch, FIXTURES / "council-response.json", "2027-01-05")
+
+
+def test_names_the_settings_file_to_fix(monkeypatch, project):
+    write_env(project)
+    (project / "other.env").write_text("BIN_NAMES=[]")
+
+    with pytest.raises(SystemExit, match="Fix this in other.env"):
+        run_cli(monkeypatch, "show", "--settings", "other.env")
+
+
+def test_sample_explains_a_failed_command(monkeypatch, commands, project):
+    commands.errors["aws", "lambda", "invoke"] = FileNotFoundError()
+
+    with pytest.raises(SystemExit, match="`aws` command isn't installed"):
+        run_cli(monkeypatch, "sample", "off")

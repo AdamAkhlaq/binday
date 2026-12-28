@@ -2,6 +2,7 @@ import json
 import time
 from dataclasses import dataclass
 from datetime import date
+from http.client import HTTPException
 from http.cookiejar import CookieJar
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, OpenerDirector, Request, build_opener
@@ -62,19 +63,22 @@ def _get_json(
     timeout: float,
     body: dict | None = None,
 ) -> dict:
-    request = Request(
-        url,
-        data=json.dumps(body).encode() if body is not None else None,
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "Mozilla/5.0",
-            "X-Requested-With": "XMLHttpRequest",
-            "Referer": config.referer,
-        },
-    )
     try:
+        request = Request(
+            url,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "Mozilla/5.0",
+                "X-Requested-With": "XMLHttpRequest",
+                "Referer": config.referer,
+            },
+        )
         with opener.open(request, timeout=timeout) as response:
-            return json.load(response)
-    except (OSError, ValueError) as error:
+            content = json.load(response)
+    except (OSError, HTTPException, ValueError) as error:
         raise CouncilError(f"The council lookup failed: {error}") from error
+    if not isinstance(content, dict):
+        raise CouncilError("The council's response has changed format")
+    return content

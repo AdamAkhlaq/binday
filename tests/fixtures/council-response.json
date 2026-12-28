@@ -1,0 +1,29 @@
+{
+  "status": "done",
+  "integration": {
+    "transformed": {
+      "rows_data": {
+        "0": {
+          "Bin": "Garden bin (Green)",
+          "Next": "2027-01-04",
+          "Last": "2026-12-28"
+        },
+        "1": {
+          "Bin": "Recycling bin (Blue)",
+          "Next": "2027-01-04",
+          "Last": "2026-12-21"
+        },
+        "2": {
+          "Bin": "Paper bin (Red)",
+          "Next": "2027-01-11",
+          "Last": "2026-12-28"
+        },
+        "3": {
+          "Bin": "Rubbish bin (Grey)",
+          "Next": "2027-01-04",
+          "Last": "2026-12-28"
+        }
+      }
+    }
+  }
+}

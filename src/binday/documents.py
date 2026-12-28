@@ -1,0 +1,374 @@
+"""The one source for the widget's and the full-screen view's APL documents.
+
+Alexa needs each document whole, so anything they share is written once here and
+`uv run binday documents` builds both files.
+"""
+
+import json
+from pathlib import Path
+
+from .schedule import DEFAULT_LID
+from .widget import KEY, NAMESPACE
+
+FULLSCREEN = Path("src/binday/fullscreen.json")
+WIDGET = Path("skill-package/dataStorePackages/binday/documents/document.json")
+
+CALM = "#DCE6E8"
+ACTION = "#FFD21F"
+MAX_BINS = 4
+
+BACKGROUND = f"${{act ? '{ACTION}' : '{CALM}'}}"
+HEADLINE = (
+    "${wait == 0 ? 'Today' : (wait == 1 ? 'Tomorrow' : "
+    "(current ? current.weekday : 'binday'))}"
+)
+COUNTDOWN = (
+    "${wait == 0 ? 'Collection day' : (wait == 1 ? 'Put out tonight' : "
+    "(wait > 1 ? 'In ' + wait + ' days' : ''))}"
+)
+WAITING = "'Waiting for new dates from the council'"
+NOT_LINKED = "'Say “Alexa, open bin day” to load your dates'"
+
+
+def build() -> dict[Path, str]:
+    return {
+        path: json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+        for path, document in ((FULLSCREEN, fullscreen()), (WIDGET, widget()))
+    }
+
+
+def write(_env: object = None) -> None:
+    for path, text in build().items():
+        path.write_text(text, "utf-8")
+        print(f"Built {path}")
+
+
+def widget() -> dict:
+    source = "StoredSchedule"
+    return {
+        **_header(),
+        "extensions": [{"name": "DataStore", "uri": "alexaext:datastore:10"}],
+        "settings": {
+            "DataStore": {
+                "dataBindings": [
+                    {
+                        "namespace": NAMESPACE,
+                        "key": KEY,
+                        "dataBindingName": source,
+                        "dataType": "OBJECT",
+                    }
+                ]
+            }
+        },
+        **_shared_assets(),
+        "mainTemplate": {
+            "parameters": ["payload"],
+            "items": [
+                {
+                    "type": "TouchWrapper",
+                    "width": "100vw",
+                    "height": "100vh",
+                    "bind": _bindings(source, 328, 552),
+                    "accessibilityLabel": (
+                        "${current ? 'Next bin collection, ' + current.weekday "
+                        "+ ' ' + current.date : 'binday'}"
+                    ),
+                    "onPress": [
+                        {
+                            "type": "SendEvent",
+                            "arguments": ["openSchedule"],
+                            "flags": {"interactionMode": "STANDARD"},
+                        }
+                    ],
+                    "item": {
+                        "type": "Frame",
+                        "width": "100%",
+                        "height": "100%",
+                        "backgroundColor": BACKGROUND,
+                        "item": _widget_layout(),
+                    },
+                }
+            ],
+        },
+    }
+
+
+def _widget_layout() -> dict:
+    return {
+        "type": "Container",
+        "width": "100%",
+        "height": "100%",
+        "justifyContent": "spaceBetween",
+        "paddingLeft": "${24 * s}",
+        "paddingRight": "${24 * s}",
+        "paddingTop": "${28 * s}",
+        "paddingBottom": "${28 * s}",
+        "items": [
+            {
+                "type": "Container",
+                "items": [
+                    {
+                        "type": "Text",
+                        "text": HEADLINE,
+                        "color": "@ink",
+                        "fontFamily": "amazon-ember-display",
+                        "fontSize": "${50 * s}",
+                        "fontWeight": "700",
+                        "lineHeight": 1.05,
+                        "maxLines": 1,
+                    },
+                    {
+                        "type": "Text",
+                        "text": _detail(f"(next ? {WAITING} : {NOT_LINKED})"),
+                        "color": "@inkSoft",
+                        "fontSize": "${26 * s}",
+                        "fontWeight": "500",
+                        "lineHeight": 1.2,
+                        "paddingTop": "${4 * s}",
+                        "maxLines": 3,
+                    },
+                ],
+            },
+            {
+                "type": "Container",
+                "direction": "row",
+                "wrap": "wrap",
+                "justifyContent": "center",
+                "alignItems": "start",
+                "width": "100%",
+                "bind": [
+                    _number(
+                        "slot",
+                        "${count == 1 ? 150 * s : (count == 3 ? 93.3 * s : "
+                        "(count == 2 ? 138 * s : 112 * s))}",
+                    ),
+                    _number("gap", "${(count == 3 ? 3 : 8) * s}"),
+                ],
+                "items": _slots(gap="gap", font_size="(count == 3 ? 18 : 20) * s"),
+            },
+            {
+                "type": "Text",
+                "text": COUNTDOWN,
+                "color": "@ink",
+                "fontSize": "${28 * s}",
+                "fontWeight": "700",
+                "textAlign": "center",
+                "maxLines": 1,
+            },
+        ],
+    }
+
+
+def fullscreen() -> dict:
+    return {
+        **_header(),
+        "settings": {"idleTimeout": 60000},
+        **_shared_assets(),
+        "mainTemplate": {
+            "parameters": ["schedule"],
+            "items": [
+                {
+                    "type": "Frame",
+                    "width": "100vw",
+                    "height": "100vh",
+                    "bind": _bindings("schedule", 1280, 800),
+                    "backgroundColor": BACKGROUND,
+                    "item": _fullscreen_layout(),
+                }
+            ],
+        },
+    }
+
+
+def _fullscreen_layout() -> dict:
+    return {
+        "type": "Container",
+        "width": "100%",
+        "height": "100%",
+        "justifyContent": "spaceBetween",
+        "paddingLeft": "${72 * s}",
+        "paddingRight": "${72 * s}",
+        "paddingTop": "${56 * s}",
+        "paddingBottom": "${52 * s}",
+        "items": [
+            {
+                "type": "Container",
+                "direction": "row",
+                "justifyContent": "spaceBetween",
+                "alignItems": "start",
+                "width": "100%",
+                "items": [
+                    {
+                        "type": "Container",
+                        "shrink": 1,
+                        "items": [
+                            {
+                                "type": "Text",
+                                "text": HEADLINE,
+                                "color": "@ink",
+                                "fontFamily": "amazon-ember-display",
+                                "fontSize": "${128 * s}",
+                                "fontWeight": "700",
+                                "lineHeight": 1.0,
+                                "maxLines": 1,
+                            },
+                            {
+                                "type": "Text",
+                                "text": _detail(WAITING),
+                                "color": "@inkSoft",
+                                "fontSize": "${48 * s}",
+                                "fontWeight": "500",
+                                "lineHeight": 1.2,
+                                "paddingTop": "${8 * s}",
+                            },
+                        ],
+                    },
+                    {
+                        "type": "Text",
+                        "text": COUNTDOWN,
+                        "color": "@ink",
+                        "fontSize": "${48 * s}",
+                        "fontWeight": "700",
+                        "paddingTop": "${30 * s}",
+                    },
+                ],
+            },
+            {
+                "type": "Container",
+                "direction": "row",
+                "justifyContent": "center",
+                "alignItems": "start",
+                "width": "100%",
+                "items": _slots(gap="20 * s", font_size="34 * s"),
+                "bind": [_number("slot", "${(count == 4 ? 280 : 330) * s}")],
+            },
+        ],
+    }
+
+
+def _header() -> dict:
+    return {"type": "APL", "version": "2024.3", "theme": "light"}
+
+
+def _shared_assets() -> dict:
+    return {
+        "resources": [
+            {
+                "colors": {
+                    "calm": CALM,
+                    "action": ACTION,
+                    "ink": "#12242B",
+                    "inkSoft": "#40555D",
+                }
+            }
+        ],
+        "graphics": {"bin": _bin_graphic()},
+    }
+
+
+def _bin_graphic() -> dict:
+    return {
+        "type": "AVG",
+        "version": "1.2",
+        "width": 100,
+        "height": 140,
+        "viewportWidth": 100,
+        "viewportHeight": 140,
+        "parameters": [{"name": "lid", "type": "color", "default": DEFAULT_LID}],
+        "items": [
+            {
+                "type": "path",
+                "fill": "#12181B",
+                "pathData": "M20,131 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z "
+                "M62,131 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z",
+            },
+            {
+                "type": "path",
+                "fill": "#465259",
+                "pathData": "M15,36 L85,36 L78,126 Q77.5,132 72,132 "
+                "L28,132 Q22.5,132 22,126 Z",
+            },
+            {
+                "type": "path",
+                "stroke": "#5B6971",
+                "strokeWidth": 4,
+                "strokeLineCap": "round",
+                "pathData": "M36,54 L39,114 M50,54 L50,114 M64,54 L61,114",
+            },
+            {
+                "type": "path",
+                "fill": "${lid}",
+                "pathData": "M7,29 Q7,19 17,17.5 L78,8.5 Q93,7 93,20 "
+                "L93,34 Q93,40 87,40 L13,40 Q7,40 7,34 Z",
+            },
+        ],
+    }
+
+
+def _bindings(source: str, width: int, height: int) -> list[dict]:
+    scale = f"Math.min(viewport.width / {width}, viewport.height / {height})"
+    return [
+        _number("s", f"${{{scale}}}"),
+        _number("today", "${Math.floor(localTime / 86400000)}"),
+        {"name": "next", "type": "any", "value": f"${{{source}.collection}}"},
+        {
+            "name": "current",
+            "type": "any",
+            "value": "${next.day >= today ? next : null}",
+        },
+        _number("wait", "${current ? current.day - today : -1}"),
+        {"name": "act", "type": "boolean", "value": "${wait == 0 || wait == 1}"},
+        _number(
+            "count", f"${{current ? Math.min(current.bins.length, {MAX_BINS}) : 1}}"
+        ),
+    ]
+
+
+def _number(name: str, value: str) -> dict:
+    return {"name": name, "type": "number", "value": value}
+
+
+def _detail(no_dates: str) -> str:
+    """The line under the headline. It repeats the weekday if the headline doesn't."""
+    dates = "(act ? current.weekday + ' ' + current.date : current.date)"
+    return f"${{current ? {dates} : {no_dates}}}"
+
+
+def _slots(gap: str, font_size: str) -> list[dict]:
+    # Fixed slots rather than APL's `data` array, which might not follow the
+    # widget's live data when the number of bins changes.
+    return [_slot(index, gap, font_size) for index in range(MAX_BINS)]
+
+
+def _slot(index: int, gap: str, font_size: str) -> dict:
+    item = f"current.bins[{index}]"
+    return {
+        "type": "Container",
+        "alignItems": "center",
+        "display": f"${{count > {index} ? 'normal' : 'none'}}",
+        "width": "${slot}",
+        "paddingLeft": f"${{{gap}}}",
+        "paddingRight": f"${{{gap}}}",
+        "items": [
+            {
+                "type": "VectorGraphic",
+                "source": "bin",
+                "width": "100%",
+                "height": f"${{(slot - 2 * {gap}) * 1.4}}",
+                "scale": "best-fit",
+                "align": "bottom",
+                "lid": f"${{{item}.lid ? {item}.lid : '{DEFAULT_LID}'}}",
+            },
+            {
+                "type": "Text",
+                "text": f"${{{item}.name}}",
+                "color": "@ink",
+                "fontSize": f"${{{font_size}}}",
+                "fontWeight": "700",
+                "textAlign": "center",
+                "maxLines": 2,
+                "paddingTop": "${8 * s}",
+                "width": "100%",
+            },
+        ],
+    }

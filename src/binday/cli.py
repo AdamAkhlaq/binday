@@ -3,10 +3,13 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import date
+from functools import partial
 from pathlib import Path
 
 from dotenv import dotenv_values, find_dotenv
 
+from . import documents, recording, sample_command
 from .config import CONFIG_PARAMETER, OPTIONAL, REQUIRED, Config, ConfigError
 from .council import CouncilError, fetch_collections
 from .deployment import (
@@ -33,6 +36,14 @@ def main() -> None:
     )
     parser.set_defaults(run=show)
     commands = parser.add_subparsers()
+    shown = commands.add_parser("show", help="print the next collection (the default)")
+    recording.add_arguments(shown)
+    sample = commands.add_parser("sample", help="show made-up bins on the widget")
+    sample_command.add_arguments(sample)
+    sample.set_defaults(run=partial(sample_command.run, PROFILE))
+    commands.add_parser(
+        "documents", help="build the widget and full-screen designs"
+    ).set_defaults(run=documents.write)
     commands.add_parser(
         "package", help="build the Alexa skill package in build/"
     ).set_defaults(run=package)
@@ -42,18 +53,31 @@ def main() -> None:
     commands.add_parser(
         "deploy", help="update everything on AWS and Alexa, after the first setup"
     ).set_defaults(run=deploy)
+    options = vars(parser.parse_args())
+    command = options.pop("run")
     env_file = find_dotenv(usecwd=True)
     try:
-        parser.parse_args().run(dotenv_values(env_file))
+        command(dotenv_values(env_file), **options)
     except ConfigError as error:
-        sys.exit(f"{error}. Fix this in {env_file}" if env_file else NO_ENV_FILE)
+        settings = options.get("settings") or env_file
+        sys.exit(f"{error}. Fix this in {settings}" if settings else NO_ENV_FILE)
     except (CommandError, CouncilError) as error:
         sys.exit(str(error))
 
 
-def show(env: dict[str, str | None]) -> None:
-    config = Config.from_mapping(env)
-    day = next_collection(fetch_collections(config), today())
+def show(
+    env: dict[str, str | None],
+    response: Path | None = None,
+    settings: Path | None = None,
+    on: date | None = None,
+) -> None:
+    config = Config.from_mapping(dotenv_values(settings) if settings else env)
+    on = on or today()
+    if response:
+        collections = recording.read_collections(response, config, on)
+    else:
+        collections = fetch_collections(config)
+    day = next_collection(collections, on)
     if day is None:
         sys.exit("The council has no upcoming collections for this address")
     print(f"Next collection: {day.date:%A, %d %B %Y}")

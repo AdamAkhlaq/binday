@@ -1,11 +1,12 @@
 import json
 import logging
 import os
+from datetime import date
 from pathlib import Path
 
-from . import council, storage, widget
+from . import council, sample, storage, widget
 from .config import Config
-from .schedule import display_data, next_collection, speech, today
+from .schedule import CollectionDay, display_data, next_collection, speech, today
 
 HELP = "Ask me when the next bin day is, and I'll tell you which bins to put out."
 UNAVAILABLE = "Sorry, I couldn't reach the council's website. Please try again later."
@@ -22,25 +23,41 @@ def handler(event: dict, _context: object = None) -> dict:
     if event.get("task") == "refresh":
         refresh()
         return {}
+    if event.get("task") == "sample":
+        sample.show(event["days"], event["bins"])
+        return {}
+    if event.get("task") == "clear-sample":
+        sample.clear()
+        return {}
     return handle_alexa(event)
 
 
 def refresh() -> None:
     config = storage.load_config()
     state = storage.load_state()
-    if not state.is_settled(today()):
-        state = state.with_collections(council.fetch_collections(config))
+    on = today()
+    if not state.is_settled(on):
+        try:
+            state = state.with_collections(council.fetch_collections(config))
+        except council.CouncilError:
+            if state.is_complete(on):
+                push(config, state)
+            raise
         storage.save_state(state)
-    if state.user_id:
-        push(config, state)
-    else:
-        log.info("No Echo is linked yet, so there is no widget to update")
+    push(config, state)
 
 
 def push(config: Config, state: storage.State) -> None:
-    day = next_collection(state.collections, today())
+    if not state.user_id:
+        log.info("No Echo is linked yet, so there is no widget to update")
+        return
+    day = known_collection(state, today())
     if not widget.push(config, state.user_id, display_data(day, config.bin_names)):
         log.warning("None of the user's devices have the widget installed")
+
+
+def known_collection(state: storage.State, on: date) -> CollectionDay | None:
+    return next_collection(state.collections, on) if state.is_complete(on) else None
 
 
 def handle_alexa(event: dict) -> dict:
@@ -80,7 +97,7 @@ def show_schedule(system: dict) -> dict:
 
     config, state = loaded
     on = today()
-    day = next_collection(state.collections, on)
+    day = known_collection(state, on)
     text = speech(day, config.bin_names, on)
     if APL not in system["device"].get("supportedInterfaces", {}):
         return respond(text, end=True)
@@ -111,7 +128,9 @@ def load_schedule(system: dict) -> tuple[Config, storage.State] | None:
             log.exception("Live council lookup failed")
     if state != saved:
         storage.save_state(state)
-    if not state.is_complete(on):
+    # Today's lookup may be missing a bin, but then it's the council that hasn't
+    # published a date, not an outage.
+    if not (state.is_fresh(on) or state.is_complete(on)):
         return None
     try:
         push(config, state)

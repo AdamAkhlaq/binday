@@ -1,0 +1,122 @@
+import re
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+
+import pytest
+from apl import evaluate, expressions, visible_text
+from conftest import BLUE, GREEN, GREY, RED
+
+from binday import documents
+from binday.schedule import CollectionDay, display_data
+
+ROOT = Path(__file__).parents[1]
+MONDAY = date(2026, 12, 28)
+DOCUMENTS = {
+    "StoredSchedule": documents.widget(),
+    "schedule": documents.fullscreen(),
+}
+
+
+@pytest.fixture(params=DOCUMENTS)
+def source(request):
+    return request.param
+
+
+def root(source):
+    (component,) = DOCUMENTS[source]["mainTemplate"]["items"]
+    return component
+
+
+def context(source, data, on, at=time(12)):
+    # An Echo's `localTime` counts from 1970 as if its own time zone were UTC.
+    local_time = datetime.combine(on, at, UTC).timestamp() * 1000
+    viewport = {"width": 1280, "height": 800}
+    return {source: data, "localTime": local_time, "viewport": viewport}
+
+
+def text(source, data, on, at=time(12)):
+    return visible_text(root(source), context(source, data, on, at))
+
+
+@pytest.mark.parametrize("path", documents.build())
+def test_built_documents_are_up_to_date(path):
+    built = documents.build()[path]
+    message = "Run `uv run binday documents`"
+    assert (ROOT / path).read_text("utf-8") == built, message
+
+
+def test_documents_only_read_fields_the_skill_sends(source, config):
+    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
+    fields = {
+        source: data,
+        "next": data["collection"],
+        "current": data["collection"],
+        r"current\.bins\[\d\]": data["collection"]["bins"][0],
+    }
+    code = " ".join(expressions(DOCUMENTS[source]))
+    for name, sent in fields.items():
+        read = set(re.findall(rf"\b{name}\.(\w+)", code))
+        assert read
+        assert read <= sent.keys()
+
+
+@pytest.mark.parametrize("at", [time(0), time(23, 59)])
+@pytest.mark.parametrize(
+    ("days_before", "headline", "detail", "countdown"),
+    [
+        (0, "Today", "Monday 28 December", "Collection day"),
+        (1, "Tomorrow", "Monday 28 December", "Put out tonight"),
+        (2, "Monday", "28 December", "In 2 days"),
+        (14, "Monday", "28 December", "In 14 days"),
+    ],
+)
+def test_wording(source, config, at, days_before, headline, detail, countdown):
+    data = display_data(CollectionDay(MONDAY, (GREEN, BLUE)), config.bin_names)
+    on = MONDAY - timedelta(days=days_before)
+    assert sorted(text(source, data, on, at)) == sorted(
+        [headline, detail, countdown, "Green Bin", "Blue Bin"]
+    )
+
+
+def test_waits_for_new_dates_once_a_collection_has_passed(source, config):
+    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
+    assert text(source, data, MONDAY + timedelta(days=1)) == [
+        "binday",
+        "Waiting for new dates from the council",
+    ]
+
+
+def test_an_unlinked_widget_says_how_to_load_dates():
+    assert text("StoredSchedule", None, MONDAY) == [
+        "binday",
+        "Say “Alexa, open bin day” to load your dates",
+    ]
+
+
+def test_turns_yellow_only_when_there_is_something_to_do(source, config):
+    data = display_data(CollectionDay(MONDAY, (GREEN,)), config.bin_names)
+    frame = root(source)
+    background = (frame if frame["type"] == "Frame" else frame["item"])[
+        "backgroundColor"
+    ]
+
+    def colour(days_before):
+        values = context(source, data, MONDAY - timedelta(days=days_before))
+        for bind in frame["bind"]:
+            values[bind["name"]] = evaluate(bind["value"], values)
+        return evaluate(background, values)
+
+    assert [colour(days) for days in (2, 1, 0, -1)] == [
+        documents.CALM,
+        documents.ACTION,
+        documents.ACTION,
+        documents.CALM,
+    ]
+
+
+def test_shows_up_to_four_bins(source, config):
+    names = (GREEN, BLUE, RED, GREY, "Food bin")
+    data = display_data(CollectionDay(MONDAY, names), config.bin_names)
+    shown = text(source, data, MONDAY)
+    assert {"Green Bin", "Blue Bin", "Red Bin", "Black Bin"} <= set(shown)
+    assert "Food bin" not in shown

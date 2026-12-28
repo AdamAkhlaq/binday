@@ -35,7 +35,8 @@ Resources:
           Properties:
             Name: binday-refresh
             # The council is asked once a day. The later runs only ask again if the
-            # first one failed or a bin's next date wasn't published yet.
+            # first one failed, a bin's next date wasn't published yet, or it's
+            # collection day and the dates after it haven't been saved yet.
             ScheduleExpression: cron(10 0,8,16 * * ? *)
             ScheduleExpressionTimezone: Europe/London
             Input: '{"task": "refresh"}'

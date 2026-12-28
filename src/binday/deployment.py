@@ -5,6 +5,7 @@ import subprocess
 from collections.abc import Mapping
 from itertools import takewhile
 from pathlib import Path
+from typing import Any
 
 from .config import ConfigError
 
@@ -18,7 +19,7 @@ class CommandError(Exception):
     pass
 
 
-def run(*command: str, **options) -> subprocess.CompletedProcess:
+def run(*command: str, **options: Any) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(command, check=True, text=True, **options)
     except FileNotFoundError as error:
