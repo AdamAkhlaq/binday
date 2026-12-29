@@ -18,12 +18,21 @@ CALENDAR = {
     "CALENDAR_MOVED": json.dumps({"2027-12-23": "2027-12-22"}),
 }
 
+# What the council's website sends back before the lookup itself, in order.
+SESSION = {"auth-session": "session-1"}
+FORM_PAGE = r"""<!DOCTYPE html>
+<script>FS.FormDefinition = {"form-1": {"data": {
+"form_uri":"publish:\/\/bins\/definition.json","lookupLoadTicket":"ticket.1+a\/b="
+}}};</script>"""
+TOKEN = {"lookupContextToken": "token.1+c/d="}
+
 
 @pytest.fixture
 def config() -> Config:
     return Config(
         uprn="100000000001",
         session_url="https://council.example/session",
+        form_url="https://council.example/service/bins",
         api_url="https://council.example/lookup",
         referer="https://council.example/form",
         api_lookup_id="abc123",

@@ -4,7 +4,7 @@ You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
 
 ## 1. Add your address
 
-Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). The other values come from the requests your council's bin collection form makes, which you can see in your browser's developer tools. Then check it works:
+Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). `FORM_URL` is the address of the page that shows your council's bin collection form. If the page first asks you to log in, carry on without an account and use the address you end up at. The other values come from the requests the form makes, which you can see in your browser's developer tools. Then check it works:
 
 ```bash
 uv run binday

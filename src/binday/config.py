@@ -9,6 +9,7 @@ CONFIG_PARAMETER = "/binday/config"
 REQUIRED = (
     "UPRN",
     "SESSION_URL",
+    "FORM_URL",
     "API_URL",
     "REFERER",
     "API_LOOKUP_ID",
@@ -33,6 +34,7 @@ class ConfigError(ValueError):
 class Config:
     uprn: str
     session_url: str
+    form_url: str
     api_url: str
     referer: str
     api_lookup_id: str

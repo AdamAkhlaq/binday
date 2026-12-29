@@ -2,15 +2,15 @@
 
 **Not without editing the code.** Someone in the same council area could reuse the lookup with their own property number, but they would also need an Echo Show, an Amazon developer account, an AWS account and a working copy of the council settings. For almost everyone else, `.env` alone isn't enough.
 
-**The lookup may also have stopped working for its owner.** On 23 December 2026 the form platform began refusing lookups that don't carry a new token. binday doesn't send one. Run `uv run binday` to check: `HTTP Error 403: Forbidden` means this is the cause.
+**The form platform now needs a token.** Around 23 December 2026 it began refusing lookups that don't carry one, including binday's. `council.py` now gets a token from the form's page, so `FORM_URL` has to be in `.env`.
 
-This is research from 28 December 2026. Nothing in the code has changed.
+This is research from 28 December 2026. The only change to the code since then is that token step.
 
 **How claims are marked.** A link, or the name of a file in this repository, means the source was read. *Search only* means a search result said so, but the page couldn't be opened from the research session. *Unverified* means from memory.
 
 ## Who could use it as it is?
 
-The two requests in `council.py` match **AchieveForms**, a form builder that used to be called Firmstep and now belongs to Granicus ([the same steps, described by another project][wcs-forms]).
+The requests in `council.py` match **AchieveForms**, a form builder that used to be called Firmstep and now belongs to Granicus ([the same steps, described by another project][wcs-forms]).
 
 - Firmstep was used by over a third of UK local authorities in 2019, according to Granicus. *Search only.* No current figure was found.
 - Using the platform doesn't mean the bin lookup runs on it. One project that covers 353 UK councils uses AchieveForms for [32 of them][ukbcd-councils].
@@ -21,8 +21,7 @@ Those 32 lookups vary more than `.env` allows for. binday needs one lookup, a fo
 
 - Two projects record that lookups without a token now get a `403` error ([one][ukbcd-token], [two][bindays-token]). A third [made the same fix][wcs-token].
 - To get a token, you load the form's page, take a ticket from it and exchange that for the token ([example][ukbcd-forms]).
-- Given that `403` from a local test server, binday's own code stops with `The council lookup failed: HTTP Error 403: Forbidden`.
-- The widget would keep showing dates it already has, then say it's waiting for new ones, so the fault could go unnoticed for days.
+- binday does the same. Before that, it stopped with `The council lookup failed: HTTP Error 403: Forbidden`.
 - The token may not be enough everywhere. One project [lists councils that still fail][ukbcd-failing] after its fix.
 
 No council website could be reached from the research session, so none of this was tested live.
@@ -48,7 +47,7 @@ For most people the Amazon and AWS setup is a bigger hurdle than the council loo
 | 3. Reuse another project | Medium to large | A large dependency for one lookup |
 | 4. Keep it personal and say so | Very small | None |
 
-**1. Presets.** A neighbour would only set their property number. The settings themselves aren't secret, because other projects already publish them. What a preset gives away is the link between this repository's owner and one council, and Git history keeps it. Shipping several councils together would blur that. The token step has to come first, and most other councils would also need the section name, date format and row layout to become settings.
+**1. Presets.** A neighbour would only set their property number. The settings themselves aren't secret, because other projects already publish them. What a preset gives away is the link between this repository's owner and one council, and Git history keeps it. Shipping several councils together would blur that. Most other councils would also need the section name, date format and row layout to become settings.
 
 **2. A provider interface.** Each council style would be a small class that returns the same list of dates. The rest of binday only uses that list, so the change stays inside `council.py` and `config.py`. It's tidy, but not worth building until there's a second council to support.
 
@@ -70,9 +69,7 @@ BinDays also sends requests from the user's own connection, partly to [avoid cou
 
 Keep binday as a personal project, and say so more plainly in the README. Point people who want bin dates for another council to Waste Collection Schedule or UKBinCollectionData, which already do that job and have people repairing them.
 
-**Smallest first step:** run `uv run binday`. If it fails with a `403`, add the token step to `council.py`. binday needs that fix whether or not anyone else ever uses it. It turns two requests into four, so check that a live lookup still fits Alexa's 8-second limit.
-
-**If the owner wants to go further after that:** make the section name a setting, then add a preset for one council that a real neighbour or friend can test. Add a provider interface only when a second council needs one.
+**If the owner wants to go further:** make the section name a setting, then add a preset for one council that a real neighbour or friend can test. Add a provider interface only when a second council needs one.
 
 [ukbcd]: https://github.com/robbrad/UKBinCollectionData
 [ukbcd-licence]: https://github.com/robbrad/UKBinCollectionData/blob/16631d5a15aa810de6b23773b45ffbdcb24973f7/LICENSE
