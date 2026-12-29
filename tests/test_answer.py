@@ -8,7 +8,7 @@ from conftest import BLUE, CALENDAR, GREEN, GREY, RED
 from binday.answer import calendar_collections, known_collection, known_dates
 from binday.council import Collection
 from binday.council_calendar import Calendar
-from binday.schedule import CollectionDay, next_collection
+from binday.schedule import CollectionDay
 from binday.storage import State
 
 # The calendar has the blue bin's week on the 4th and the red bin's on the 11th.
@@ -206,7 +206,7 @@ def test_the_calendar_looks_far_enough_ahead_for_every_bin(config, days):
     assert {item.council_name for item in collections} == {*BLUE_WEEK, *RED_WEEK}
 
 
-def test_the_calendar_fills_in_only_the_bins_without_a_saved_date(config):
+def test_the_calendar_fills_in_the_bins_whose_saved_date_has_passed(config):
     state = saved(MONDAY, {THURSDAY: BLUE_WEEK, NEXT_THURSDAY: [RED]})
     friday = THURSDAY + timedelta(days=1)
     assert known_dates(config, state, friday) == {
@@ -383,7 +383,7 @@ def website(dates, on, days_late, moved_on):
     # count a collection as the last one.
     [(1, False), (0, True), (1, True), (2, True)],
 )
-def test_an_outage_from_any_day_around_christmas_is_answered(
+def test_every_day_around_christmas_gets_the_real_date(
     config, moved, applied, days_late, moved_on
 ):
     config = moving(config, moved)
@@ -396,15 +396,25 @@ def test_an_outage_from_any_day_around_christmas_is_answered(
             on = min(fetched_on + timedelta(days=days), config.calendar.until)
             dates = known_dates(config, state, on)
             answer = known_collection(config, state, on)
-            # The website's dates win until one of them has passed.
-            if all(state.next_dates(on).values()):
-                assert answer == next_collection(state.collections, on)
-            else:
-                day = min(day for day in actual if day >= on)
-                assert answer == CollectionDay(day, tuple(sorted(actual[day])))
+            day = min(day for day in actual if day >= on)
+            assert answer == CollectionDay(day, tuple(sorted(actual[day])))
             next_bins = {name for name, day in dates.items() if day == answer.date}
             assert min(filter(None, dates.values())) == answer.date
             assert next_bins == set(answer.council_names)
+
+
+def test_a_moved_collection_is_not_shown_on_its_usual_date(christmas, caplog):
+    # The website is working, but still gives the usual dates.
+    state = saved(USUALLY_LATE, {USUALLY_LATE: RED_WEEK, AFTER_LATE: [BLUE]})
+    answer = known_collection(christmas, state, USUALLY_LATE)
+    assert answer == CollectionDay(LATE, RED_WEEK)
+    assert known_dates(christmas, state, USUALLY_LATE) == {
+        GREEN: LATE,
+        BLUE: AFTER_LATE,
+        RED: LATE,
+        GREY: LATE,
+    }
+    assert warnings(caplog) == []
 
 
 def test_the_website_wins_when_it_comes_back_with_the_new_date(christmas, caplog):

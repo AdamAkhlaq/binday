@@ -5,7 +5,7 @@ from datetime import date
 from http.client import BadStatusLine, IncompleteRead
 
 import pytest
-from conftest import BLUE, GREEN
+from conftest import BLUE, FORM_PAGE, GREEN, SESSION, TOKEN
 
 from binday import council
 from binday.config import Config, ConfigError
@@ -62,7 +62,8 @@ def replies(monkeypatch):
             reply = waiting.pop(0)
             if isinstance(reply, Exception):
                 raise reply
-            return io.BytesIO(json.dumps(reply).encode())
+            text = reply if isinstance(reply, str) else json.dumps(reply)
+            return io.BytesIO(text.encode())
 
     monkeypatch.setattr(council, "build_opener", lambda *_: Opener())
     return waiting
@@ -70,7 +71,7 @@ def replies(monkeypatch):
 
 def test_looks_up_collections(config, replies):
     rows = response({"Bin": GREEN, "Next": "2026-12-28"})
-    replies += [{"auth-session": "sid"}, rows]
+    replies += [SESSION, FORM_PAGE, TOKEN, rows]
     assert fetch_collections(config) == [Collection(date(2026, 12, 28), GREEN)]
 
 
@@ -83,8 +84,11 @@ def test_looks_up_collections(config, replies):
         [["not", "an", "object"]],
         [None],
         [{}],
-        [{"auth-session": "sid"}, IncompleteRead(b"")],
-        [{"auth-session": "sid"}, ["not", "an", "object"]],
+        [SESSION, IncompleteRead(b"")],
+        [SESSION, FORM_PAGE, IncompleteRead(b"")],
+        [SESSION, FORM_PAGE, ["not", "an", "object"]],
+        [SESSION, FORM_PAGE, TOKEN, IncompleteRead(b"")],
+        [SESSION, FORM_PAGE, TOKEN, ["not", "an", "object"]],
     ],
 )
 def test_a_broken_council_website_counts_as_an_outage(config, replies, broken):

@@ -4,7 +4,7 @@ You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
 
 ## 1. Add your address
 
-Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). The other values come from the requests your council's bin collection form makes, which you can see in your browser's developer tools. Then check it works:
+Copy `.env.example` to `.env` and fill in the first section. Your UPRN is the unique number for your property, which you can look up at [findmyaddress.co.uk](https://www.findmyaddress.co.uk/). `FORM_URL` is the address of the page that shows your council's bin collection form. If the page first asks you to log in, carry on without an account and use the address you end up at. The other values come from the requests the form makes, which you can see in your browser's developer tools. Then check it works:
 
 ```bash
 uv run binday
@@ -12,7 +12,7 @@ uv run binday
 
 ### Add the council's calendar (optional)
 
-If your council also publishes a calendar for the year, binday can use it when the council's website is down. It suits a council that collects on the same weekday every week, with some bins going every week and two bins taking turns. The bins and dates here are made up:
+If your council also publishes a calendar for the year, binday can use it when the council's website is down, or still gives the usual date of a collection that has moved. It suits a council that collects on the same weekday every week, with some bins going every week and two bins taking turns. The bins and dates here are made up:
 
 ```bash
 CALENDAR_WEEKDAY=Thursday
@@ -37,11 +37,11 @@ CALENDAR_UNTIL=2028-01-20
 - Use the council's own bin names, spelt exactly as they are in `BIN_NAMES`. Both must have the same bins, so that one you've missed or misspelt is noticed.
 - Every setting except `CALENDAR_MOVED` is needed, or none at all.
 - **Choose `CALENDAR_UNTIL` with care.** If the council hasn't said what happens next Christmas, use the last collection before it. When the new dates are published, add them to `CALENDAR_MOVED` and choose a later date.
-- The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ. If `CALENDAR_MOVED` moves a collection, the website can have either its usual date or its new one, because it may not show the change yet.
+- The calendar has to match the last dates binday got from the website, or it isn't used. The function's log on AWS says which bins differ. If `CALENDAR_MOVED` moves a collection, the website can have either its usual date or its new one, and binday uses the new one. If the council changes its mind about a move, change it here too.
 
 After changing or removing it, run `uv run binday sync-config`. Once binday is on your Echo, `uv run binday sample off` updates the widget straight away. If you've removed the calendar while the website is down, the widget needs this to clear a date that came from it.
 
-To check it, compare a few dates with the calendar. This only uses the calendar while the website is down or has no answer for that date:
+To check it, compare a few dates with the calendar. If it doesn't match the website's dates, you'll see a warning that the two differ:
 
 ```bash
 uv run binday show --on 2027-12-24
