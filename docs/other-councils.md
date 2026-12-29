@@ -4,7 +4,7 @@
 
 **The form platform now needs a token.** Around 23 December 2026 it began refusing lookups that don't carry one, including binday's. `council.py` now gets a token from the form's page, so `FORM_URL` has to be in `.env`.
 
-This is research from 28 December 2026. The only change to the code since then is that token step.
+This is research from 28 December 2026. The token step was added afterwards.
 
 **How claims are marked.** A link, or the name of a file in this repository, means the source was read. *Search only* means a search result said so, but the page couldn't be opened from the research session. *Unverified* means from memory.
 

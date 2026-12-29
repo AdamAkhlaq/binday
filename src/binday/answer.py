@@ -18,8 +18,9 @@ log = logging.getLogger(__name__)
 def known_collection(config: Config, state: State, on: date) -> CollectionDay | None:
     """The next collection, if every bin in it is known.
 
-    The council's lookup comes first. Its published calendar fills in when the saved
-    dates can't give a whole answer.
+    The council's published calendar answers if it matches the last lookup, because the
+    lookup can keep giving the usual date of a collection that has moved. If they don't
+    match, the lookup wins.
     """
     published = next_collection(calendar_collections(config, on), on)
     if _calendar_answers(config, state, on):
@@ -65,14 +66,10 @@ def calendar_collections(config: Config, on: date) -> list[Collection]:
 
 
 def _calendar_answers(config: Config, state: State, on: date) -> bool:
-    """Whether the calendar is needed, still covers this day and can be trusted."""
+    """Whether the calendar still covers this day and can be trusted."""
     if config.calendar is None or not calendar_collections(config, on):
         return False
-    saved = state.next_dates(on)
-    # Not is_complete, which can mistake a bin for a suspended one if Christmas moves
-    # its next collection more than a fortnight after the last.
-    needed = any(saved.get(name) is None for name in config.calendar.bins)
-    return needed and not _disagreements(config.calendar, state)
+    return not _disagreements(config.calendar, state)
 
 
 def _disagreements(calendar: Calendar, state: State) -> list[str]:
